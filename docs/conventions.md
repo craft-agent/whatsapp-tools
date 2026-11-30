@@ -47,7 +47,12 @@ to a rule changes this file first, with its reason.
   and its description says it replaces.
 - **Unknown arguments are refused.** Every entry point validates the
   arguments as strict, so a misspelt one fails as `invalid_argument` instead
-  of being ignored.
+  of being ignored. The tool refuses them, not the schema a harness is given:
+  an entry point that adds an argument of its own to a call (the Hermes
+  plugin's pin) registers the input schema without the root's
+  `additionalProperties: false`, since a harness that checks a call's names
+  against a closed schema refuses the entry point's own argument before the
+  tool runs. Objects inside the schema stay closed.
 - **The tools' own install directory is never the working tree.** A harness
   may start a tool inside the directory the package is installed in.
   `ToolContext.ownDir` names it; a tool that reads the working tree refuses
