@@ -47,6 +47,17 @@ def _failure(code: int, stdout: str, stderr: str) -> str:
     return error_result(f"{project.CLI_NAME} failed: {detail}")
 
 
+def registered_parameters(input_schema: dict[str, Any]) -> dict[str, Any]:
+    """The parameters a tool is registered with: its input schema without the root's ``additionalProperties: false``.
+
+    Hermes refuses a call carrying a name a closed schema does not declare, and the pin hook adds ``PIN_ARGUMENT`` to
+    every non-read call. The command line still refuses an unknown argument, as ``invalid_argument``.
+    """
+    if input_schema.get("additionalProperties") is not False:
+        return input_schema
+    return {key: value for key, value in input_schema.items() if key != "additionalProperties"}
+
+
 def make_handler(
     runtime: Runtime, tool_id: str, flags: list[str], guard: Guard | None = None
 ) -> Callable[..., str]:
@@ -92,7 +103,11 @@ def register_tools(
         ctx.register_tool(
             name=tool.id,
             toolset=TOOLSET_PREFIX + tool.toolset.replace("_", "-"),
-            schema={"name": tool.id, "description": tool.description, "parameters": tool.input_schema},
+            schema={
+                "name": tool.id,
+                "description": tool.description,
+                "parameters": registered_parameters(tool.input_schema),
+            },
             handler=make_handler(runtime, tool.id, flags, guard if tool.write_class != READ_CLASS else None),
             emoji=toolset_emoji.get(tool.toolset, ""),
             description=tool.title,
