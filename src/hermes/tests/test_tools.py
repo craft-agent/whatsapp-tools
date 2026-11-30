@@ -22,7 +22,7 @@ class RegisterTest(FakeCliCase):
             {
                 "name": "demo_thing_create",
                 "description": "Description of demo_thing_create",
-                "parameters": LISTING[1]["input_schema"],
+                "parameters": {"type": "object", "properties": {"target": {"type": "string"}}},
             },
         )
         self.assertEqual(create["description"], "Create a thing")
@@ -88,6 +88,50 @@ class RegisterTest(FakeCliCase):
     def test_registers_the_approval_hook_on_pre_tool_call(self) -> None:
         ctx = self.register()
         self.assertEqual([name for name, _ in ctx.hooks], ["pre_tool_call", "pre_tool_call"])
+
+    def test_no_registered_schema_closes_its_root(self) -> None:
+        for entry in LISTING:
+            self.assertIs(entry["input_schema"].get("additionalProperties"), False)
+        ctx = self.register()
+        for tool_id, tool in ctx.tools.items():
+            with self.subTest(tool=tool_id):
+                self.assertIsNot(tool["schema"]["parameters"].get("additionalProperties"), False)
+
+
+class RegisteredParametersTest(unittest.TestCase):
+    def test_drops_the_root_s_closing_and_keeps_the_rest(self) -> None:
+        schema = {
+            "type": "object",
+            "properties": {"a": {"type": "string"}},
+            "required": ["a"],
+            "additionalProperties": False,
+        }
+        self.assertEqual(
+            tools.registered_parameters(schema),
+            {"type": "object", "properties": {"a": {"type": "string"}}, "required": ["a"]},
+        )
+
+    def test_leaves_the_given_schema_as_it_was(self) -> None:
+        schema = {"type": "object", "properties": {}, "additionalProperties": False}
+        tools.registered_parameters(schema)
+        self.assertEqual(schema, {"type": "object", "properties": {}, "additionalProperties": False})
+
+    def test_keeps_nested_objects_closed(self) -> None:
+        nested = {"type": "object", "properties": {"x": {"type": "string"}}, "additionalProperties": False}
+        result = tools.registered_parameters(
+            {"type": "object", "properties": {"inner": nested}, "additionalProperties": False}
+        )
+        self.assertNotIn("additionalProperties", result)
+        self.assertIs(result["properties"]["inner"]["additionalProperties"], False)
+
+    def test_leaves_a_root_that_is_not_closed_alone(self) -> None:
+        for schema in (
+            {"type": "object", "properties": {}},
+            {"type": "object", "properties": {}, "additionalProperties": True},
+            {"type": "object", "properties": {}, "additionalProperties": {"type": "string"}},
+        ):
+            with self.subTest(schema=schema):
+                self.assertEqual(tools.registered_parameters(schema), schema)
 
 
 class HandlerTest(FakeCliCase):
