@@ -805,8 +805,9 @@ that shares the account.
   messages. The tools cannot read wacli's map between the two, so they match
   JIDs exactly: every row a read returns is checked by the chat it belongs to,
   and one of an excluded chat is dropped even when wacli returned it for
-  another JID. The README tells the person to list both JIDs of someone who
-  has both, and the phone JID once wacli shows the chat under it.
+  another JID. [`settings.md`](settings.md) tells the person to list both JIDs
+  of someone who has both, and the phone JID once wacli shows the chat under
+  it.
 - **A call that names one is refused before anyone is asked.** Every tool
   whose arguments name a chat refuses an excluded one through its `gate`, as
   `not_found` in the words it gives for a chat it does not know, so the
@@ -834,7 +835,8 @@ that shares the account.
   the ids. A person whose private chat is excluded can still write and react
   in an allowed group. wacli may fill a sender's missing name from the
   contacts as it reads; the tools take that name as the message's, since they
-  cannot tell it from a stored one, and say so in the README.
+  cannot tell it from a stored one, and say so in
+  [`settings.md`](settings.md).
 - **A malformed setting stops the tools that read chats.** An entry that is
   not a chat JID fails those tools with `invalid_argument` naming the setting,
   never its value, rather than leaving a chat open by mistake.
