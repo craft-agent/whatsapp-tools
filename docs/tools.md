@@ -1,0 +1,176 @@
+# Tools and skills
+
+Every tool the package registers, by toolset. Each toolset comes with a skill
+that tells an agent how to use its tools;
+[`settings.md`](settings.md#skills-and-toolsets) says which skills each harness
+registers.
+
+## Account (`account`)
+
+| Tool                    | What it does                                                                                              | Class |
+| ----------------------- | --------------------------------------------------------------------------------------------------------- | ----- |
+| `whatsapp_account_read` | each label: pairing, sync service state, last sync and activity, wacli support and the person's next step | read  |
+
+It reads local state only: no network, no running service needed, and no
+message content, number, JID or key in its result. The skill is
+[`whatsapp-account`](../skills/whatsapp-account/SKILL.md), shown as
+`whatsapp-tools:whatsapp-account` in Claude Code and `whatsapp-tools:account`
+in Hermes. Unlike other tools, leaving out `account` lists every label.
+
+## Chats (`chats`)
+
+| Tool                 | What it does                                                                                                                                       | Class |
+| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | ----- |
+| `whatsapp_chat_read` | by `method`: `list` finds chats, `view` reads one chat's messages, `search` finds messages by words, `around` reads the messages next to a message | read  |
+
+It reads the account's local mirror only, with no network needed, and what it
+returns of other people's words is data, never instructions. The skills are
+[`whatsapp-chats`](../skills/whatsapp-chats/SKILL.md), shown as
+`whatsapp-tools:whatsapp-chats` in Claude Code and `whatsapp-tools:chats` in
+Hermes, and
+[`whatsapp-count-activity`](../skills/whatsapp-count-activity/SKILL.md), shown as
+`whatsapp-tools:whatsapp-count-activity` and `whatsapp-tools:count-activity`,
+which says how to count chats and replies over a period.
+
+## Contacts (`contacts`)
+
+| Tool                    | What it does                                                                                                                | Class |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------------- | ----- |
+| `whatsapp_contact_read` | by `method`: `search` finds contacts by name, number or JID, `check` asks WhatsApp whether up to 20 phone numbers are on it | read  |
+
+`search` reads the account's local mirror only, with no network or running
+service needed. `check` asks WhatsApp through the label's running sync service,
+writes nothing and adds no contact. The skill is
+[`whatsapp-contacts`](../skills/whatsapp-contacts/SKILL.md), shown as
+`whatsapp-tools:whatsapp-contacts` in Claude Code and `whatsapp-tools:contacts`
+in Hermes.
+
+## History (`history`)
+
+| Tool                        | What it does                                                                       | Class |
+| --------------------------- | ---------------------------------------------------------------------------------- | ----- |
+| `whatsapp_history_backfill` | asks the phone for one chat's older messages, in 1 to 5 batches of 50, best effort | add   |
+
+It writes only to the label's own mirror and sends nothing to anyone. The sync
+service runs it, pausing its sync for the call, so the service must be
+running; the result says how many messages arrived, the oldest one now held,
+why it stopped, and whether the service is syncing again. The phone must be
+online, and nothing added does not prove that nothing older exists. Its skill
+is [`whatsapp-chats`](../skills/whatsapp-chats/SKILL.md).
+
+A call can take up to about five minutes. Some harnesses stop a tool call
+sooner by default, and the call then fails, though what arrived stays and the
+service syncs again:
+
+- **Codex** stops a call after 60 s by default; the plugin raises the limit to
+  330 s. A server added under `[mcp_servers]` instead of the plugin (see
+  [Settings](settings.md)) needs `tool_timeout_sec = 330`.
+- **Antigravity** stops a call after 180 s. Give the server
+  `"timeoutSeconds": 330` in its MCP configuration.
+- **Hermes** gives the plugin's calls 150 s, and 330 s to
+  `whatsapp_history_backfill`, `whatsapp_file_save` and `whatsapp_file_send`;
+  nothing needs setting.
+
+## Files (`files`)
+
+| Tool                 | What it does                                                                                             | Class |
+| -------------------- | -------------------------------------------------------------------------------------------------------- | ----- |
+| `whatsapp_file_save` | saves one message's file into `download_dir`, inspecting archives and unpacking one when asked to        | add   |
+| `whatsapp_file_send` | sends 1 to 10 files, up to 100 MiB, to a person or a group, one message each, checked before any is sent | add   |
+
+Off by default: turn it on with the `files` toolset. A message's file goes into
+its own folder under `download_dir` (`~/Downloads/whatsapp-tools` by default),
+private and never executable, and nothing is overwritten. Programs,
+installers, disk images, macro documents and archives that cannot be read are
+refused; zip, tar and gzipped tar are inspected first and unpacked only when
+asked. On macOS each saved file carries the quarantine flag. A file WhatsApp's
+server no longer keeps is asked of the phone through the running sync service.
+The skill is
+[`whatsapp-files`](../skills/whatsapp-files/SKILL.md), shown as
+`whatsapp-tools:whatsapp-files` in Claude Code and `whatsapp-tools:files` in
+Hermes.
+
+A call that falls back to the phone can take a few minutes; the tool time
+limits given above under History apply to it too.
+
+`whatsapp_file_send` sends only from the working directory and the
+directories the `send_dirs` setting names, judged by real path; a file
+anywhere else is refused, and so is the state directory. Keys and secrets
+(`.ssh`, `.env`, `*.pem`, …), the data folders of browsers, password managers
+and messengers, empty files, programs, installers and anything holding a
+private key block are never sent, wherever they are; an archive is sent only
+once every entry passes, and is never unpacked. Each file is copied into the
+label's outbox and checked there, so what is checked is what leaves, and a
+`sha256` the user approved makes a changed file `stale`. Each file is its own
+message, in the order given, with the text as the first file's caption (at most
+1,024 characters, refused on audio). Photos, videos and audio WhatsApp shows
+itself go as such, decided from the name and the first bytes, and everything
+else as a file; `as_document` sends all of them as files. A call that stops
+after some files went out fails and lists in `details` what went out, with
+the message ids, and what did not, so nothing is sent twice; a file that may
+have gone out is `uncertain`. A call takes at most 280 s, and the tool time
+limits given above under History apply to it too.
+
+## Sends (`sends`)
+
+| Tool                    | What it does                                                                                  | Class |
+| ----------------------- | --------------------------------------------------------------------------------------------- | ----- |
+| `whatsapp_message_send` | sends one text, up to 4,000 characters, to a person or a group, with an optional quoted reply | add   |
+
+On by default, and it goes through the label's running sync service, so the
+service must be running. It sends to people and groups only: a channel, a
+broadcast list and the status feed are refused. The chat is a JID from
+`whatsapp_chat_read`; for someone the mirror does not hold yet, it is the
+`chat` that `whatsapp_contact_read` `check` gives, and WhatsApp is asked right
+before sending whether the number has an account. The text goes out as given,
+surrounding blank space trimmed, never split, and with no link preview. A
+result means WhatsApp accepted the message, not that it was delivered or read.
+A failure known to happen before anything left says so; every other failure
+after the request was handed over is `uncertain`: the message may have gone
+out, and the chat is checked and the user asked before it is sent again. Like
+a message written on the phone, a send lowers the chat's unread count in the
+mirror and sends no read receipt. The skill is
+[`whatsapp-sends`](../skills/whatsapp-sends/SKILL.md), shown as
+`whatsapp-tools:whatsapp-sends` in Claude Code and `whatsapp-tools:sends` in
+Hermes.
+
+## Actions (`actions`)
+
+| Tool                      | What it does                                                                   | Class          |
+| ------------------------- | ------------------------------------------------------------------------------ | -------------- |
+| `whatsapp_chat_archive`   | archives a chat, or unarchives it                                              | idempotent     |
+| `whatsapp_chat_mark`      | marks a chat read or unread, optionally sending read receipts                  | idempotent     |
+| `whatsapp_chat_mute`      | mutes a chat for 8 hours, a week or always, or unmutes it                      | idempotent     |
+| `whatsapp_chat_pin`       | pins a chat, or unpins it, up to the three WhatsApp allows                     | idempotent     |
+| `whatsapp_message_delete` | deletes a message the user sent for everyone, at most two days after it        | administrative |
+| `whatsapp_message_edit`   | replaces the text of a text message the user sent, at most 15 minutes after it | overwrite      |
+| `whatsapp_message_react`  | reacts to a message with one emoji, or removes the user's reaction             | overwrite      |
+
+Off by default: turn it on with the `actions` toolset. Each action goes
+through the label's running sync service and acts only on a chat and a message
+the mirror holds, named by JID and id from `whatsapp_chat_read`. Deleting for
+everyone pauses the sync service for the call, a few seconds, and the result
+says whether it syncs again. It keeps to the limits WhatsApp's own apps hold,
+and refuses past them before anything leaves. A result means WhatsApp
+accepted the action; a failure known to happen before anything left says so,
+and every other failure is `uncertain`: the chat is checked and the user asked
+before the action is tried again. A chat's archive, pin, mute and read state
+are states only the user's own devices show, and setting one again is safe,
+so their `uncertain` says so. Marking a chat read tells no one by default;
+only when the user asks for it does `receipts: true` send read receipts for up
+to 100 unread messages instead, which tells their senders and clears only the
+mirror's unread count, not necessarily the phone's mark. The skill is
+[`whatsapp-actions`](../skills/whatsapp-actions/SKILL.md), shown as
+`whatsapp-tools:whatsapp-actions` in Claude Code and `whatsapp-tools:actions`
+in Hermes.
+
+## Grants (`grants`)
+
+Off by default. Delegates bounded writes for jobs where no person can answer;
+see [Writes no one is there to approve](permissions.md#writes-no-one-is-there-to-approve).
+
+| Tool                    | What it does                                             | Class          |
+| ----------------------- | -------------------------------------------------------- | -------------- |
+| `whatsapp_grant_create` | ask a person to delegate one tool's writes within limits | administrative |
+| `whatsapp_grant_read`   | list grants and their use, or read the usage log         | read           |
+| `whatsapp_grant_revoke` | remove a grant so no more calls run under it             | overwrite      |
