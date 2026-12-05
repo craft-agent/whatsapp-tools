@@ -513,9 +513,10 @@ and every entry point checks them the same way.
   `requiresUserInteraction` and asks through form elicitation where the
   client offers it, whatever `confirm` says, and the Hermes plugin gives each
   call a rule key of its own. A harness run with every approval skipped asks
-  about nothing, and no package can tell; the README says so for each
-  harness. Revoking only narrows, so `grant_revoke` runs while `unattended`
-  is on without a grant.
+  about nothing, and no package can tell;
+  [`permissions.md`](permissions.md#limits) says so for each harness. Revoking
+  only narrows, so `grant_revoke` runs while `unattended` is on without a
+  grant.
 - **Grants and their use are signed with a key the host supplies.** The
   variable `<envPrefix>_GRANT_KEY` (at least 32 characters; a variable only,
   never a flag or a plugin option, so it stays out of configuration files)

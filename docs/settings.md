@@ -140,7 +140,7 @@ plugins:
 
 OpenCode and Hermes refuse a call naming an excluded chat before asking, and
 the MCP clients may still ask first, as
-[Reads and writes](../README.md#reads-and-writes) says.
+[Reads and writes](permissions.md#reads-and-writes) says.
 
 ## Accounts and the sync service
 
