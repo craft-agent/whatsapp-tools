@@ -1,6 +1,6 @@
 # Contributing to whatsapp-tools
 
-Thank you for helping. This guide covers how to propose a change, set up the repository, and get a pull request merged. The rules the code itself follows are in [AGENTS.md](AGENTS.md), which AI coding agents read too.
+Thank you for helping. This guide covers how to propose a change, set up the repository, and get a pull request merged. The rules the code itself follows are in [AGENTS.md](AGENTS.md), which AI coding agents read too. Adding a tool is described step by step in [docs/development.md](docs/development.md).
 
 ## Before you start
 

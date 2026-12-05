@@ -18,6 +18,7 @@ tagged `v<version>`; consumers pin a tag or the same npm version.
   stdio MCP server the other plugins bundle), and `src/cli/`, the command line
   the Hermes plugin (Python, in `src/hermes/`) calls.
 - `docs/conventions.md` — the rules every tool follows.
+- `docs/development.md` — how a tool is added, step by step.
 - Tests sit beside the code they test (`*.test.ts`, `bun test`).
 
 ## Rules
