@@ -50,16 +50,9 @@ after installing.
 
 ## Tools and skills
 
-Each toolset comes with a skill that tells an agent how to use its tools. A
-skill names its toolset under `metadata` in its frontmatter
-(`metadata: { toolset: sends }`, written as a block). OpenCode V2 and Hermes
-register it only when the settings register at least one of that toolset's
-tools, so a profile with the toolset off, or with all its tools removed, does
-not see it; a skill without a toolset is always registered. Claude Code,
-Codex, Grok Build and Antigravity install the skill folder whole and pass the
-settings only to the MCP server, so they list every skill whatever the
-settings select. OpenCode V1 registers no skills, and its copied skills are
-all listed too.
+Each toolset comes with a skill that tells an agent how to use its tools;
+[`docs/settings.md`](docs/settings.md#skills-and-toolsets) says which skills
+each harness registers.
 
 ### Account (`account`)
 
@@ -389,114 +382,6 @@ What lets a write reach the package when no one can answer, for example
 The OpenCode V2 service and Hermes gateway keep the environment they started
 with; see [Settings](docs/settings.md) before changing the job's variables.
 
-## Settings
-
-### Accounts and the sync service
-
-The tools use a WhatsApp account as a linked device of the user's phone, the
-way WhatsApp Web does, through [wacli](https://github.com/openclaw/wacli),
-which you install yourself (`brew install openclaw/tap/wacli`, or a release
-binary). They never drive WhatsApp Web or read another client's data.
-
-- **wacli 0.26 or later.** WhatsApp stops serving old clients until wacli
-  catches up with its protocol, so keep it updated; after an update, restart
-  the sync service so it runs the new release.
-- **Each linked device has a label**, 1 to 24 lowercase letters, digits and
-  `_` (`default` when pairing names none); `grants` is reserved for the grants
-  directory. A tool's `account` argument picks the label; leave it out when
-  only one device is paired. The account tool instead lists every label when
-  `account` is absent.
-- **Each label keeps its state in one directory**, `<state_dir>/<label>/`
-  (mode 700): wacli's store (the session keys, its mirror of your messages,
-  downloaded media), the sync service's socket, and the copies of files being
-  sent. `state_dir` defaults to `$XDG_STATE_HOME/whatsapp-tools`, or
-  `~/.local/state/whatsapp-tools`. wacli's own accounts in `~/.wacli` are not
-  used. Keep the directory out of backups you share: the keys read and send as
-  you.
-- **A sync service runs for each label**: it keeps the mirror current, and
-  every send and every other write goes through it, so the tools that write
-  need it running. Reads work with or without it. History starts when the
-  device is paired, with what the phone sends then; older messages can be
-  asked of the phone, best effort.
-- **WhatsApp unlinks a device unused for 30 days**, and every linked device
-  when the phone has been unused for 14; a phone takes four linked devices at
-  most. A running service keeps the device in use. An unlinked label is paired
-  again from the phone.
-- **wacli is not an official client.** WhatsApp has no API for personal
-  accounts, and it may limit or ban an account it finds using an unofficial
-  one.
-
-### Pairing a device and running the sync service
-
-Install [wacli 0.26 or later](https://github.com/openclaw/wacli) first: on
-macOS, `brew install openclaw/tap/wacli`; elsewhere, a release binary. macOS
-and Linux are supported; Windows is
-[#11](https://github.com/craft-agent/whatsapp-tools/issues/11).
-
-The commands come with the npm package, apart from any harness plugin: a
-plugin gives the tools, not a command on your `PATH`. Install the package
-globally, at the version of the plugin you use, so that the service it
-installs keeps a stable path:
-
-```sh
-npm install -g @craftsamo/whatsapp-tools@<version>
-```
-
-```sh
-# On the phone, WhatsApp > Linked devices > Link a device, then scan the QR.
-whatsapp-tools-cli pair --account work
-
-# Start syncing at logon, and restart after a failure.
-whatsapp-tools-cli service install --account work
-whatsapp-tools-cli service status
-```
-
-`--account` may be left out when only one label exists (`pair` names a new
-one `default`), except by `remove`, which always needs it; every command takes
-`--state-dir` like the tools. With
-several labels, add `--account work` to `service status` too.
-
-Every command below follows `whatsapp-tools-cli`:
-
-| Command                                                                             | What it does                                                                                                            |
-| ----------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| `pair [--account <label>] [--phone <number>] [--full-history [--history-days <n>]]` | pairs this machine from a QR code, or with `--phone` prints a code to enter on the phone, then waits for the first sync |
-| `sync [--account <label>]`                                                          | runs the sync service in the foreground, logging to standard error, until stopped                                       |
-| `service install \| uninstall \| status [--account <label>]`                        | registers/starts the service as a launchd agent (macOS) or systemd user unit (Linux), removes it, or reports its state  |
-| `remove --account <label> [--yes]`                                                  | uninstalls the service, logs the device out when possible and deletes the label's keys and history after confirmation   |
-
-- **The service records this package's paths and Node's**, so run
-  `service install` again after updating either. Where Node's path holds its
-  version, as under a version manager, `service install` records a `node` on
-  `PATH` at a path without it that starts the same Node, and warns when there
-  is none. That `node` then runs whichever Node the manager makes current.
-  `service status` and `whatsapp_account_read` say when the recorded program
-  is gone, once the service has been installed with this version. On macOS its
-  log is
-  `~/Library/Logs/io.github.craft-agent.whatsapp-tools/<label>.log`; on Linux,
-  `journalctl --user -u <unit>` as `service status` shows, and
-  `loginctl enable-linger` keeps it running while you are logged out.
-- **On macOS, Login Items lists the service as `whatsapp-tools-sync-<label>`**:
-  the agent starts through that launcher script, which `service install`
-  writes to
-  `~/Library/Application Support/io.github.craft-agent.whatsapp-tools/` and
-  `service uninstall` deletes. Switching the item off there stops syncing.
-- **A phone takes at most four linked devices**, and each label is one of
-  them. WhatsApp unlinks a device unused for 30 days, and every linked device
-  when the phone has been unused for 14 days; a running service keeps the
-  linked device in use, not the phone.
-- **`--full-history` asks the phone for its full history** while pairing,
-  instead of its recent months; `--history-days` limits how far back. It
-  takes effect only while pairing, and the phone keeps sending for a while
-  after `pair` ends, which reaches the mirror once the service runs. A
-  device already paired gets older messages with `whatsapp_history_backfill`,
-  one chat at a time, or by being removed and paired again.
-- **To pair a revoked label again**, run `pair` again: the dead session is
-  deleted and the mirror is kept. Use a new label for a different account.
-- **Removing a label logs the device out when possible.** If it cannot,
-  remove the linked device on the phone under WhatsApp > Linked devices too.
-- `whatsapp_account_read` tells an agent which step a label needs.
-
 ## Layout
 
 - `src/project.ts` — the package's name, tool ID prefix, setting prefix,
@@ -528,12 +413,13 @@ How a release is made is in [`RELEASING.md`](RELEASING.md).
 
 ## Documentation
 
-| Document                           | What it covers                                                  |
-| ---------------------------------- | --------------------------------------------------------------- |
-| [Install](docs/install.md)         | every harness's install steps and what to know after installing |
-| [Conventions](docs/conventions.md) | how the tools are named and how they behave                     |
-| [Releasing](RELEASING.md)          | how a release is made                                           |
-| [Contributing](CONTRIBUTING.md)    | how to propose a change and get it merged                       |
+| Document                           | What it covers                                                             |
+| ---------------------------------- | -------------------------------------------------------------------------- |
+| [Install](docs/install.md)         | every harness's install steps and what to know after installing            |
+| [Settings](docs/settings.md)       | the settings, their flags and variables, and where each harness reads them |
+| [Conventions](docs/conventions.md) | how the tools are named and how they behave                                |
+| [Releasing](RELEASING.md)          | how a release is made                                                      |
+| [Contributing](CONTRIBUTING.md)    | how to propose a change and get it merged                                  |
 
 ## License
 
