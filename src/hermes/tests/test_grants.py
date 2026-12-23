@@ -17,8 +17,13 @@ class GrantSettingsTest(unittest.TestCase):
         self.assertEqual(settings.grant_flags(ctx), expected)
         self.assertEqual(settings.settings_flags(ctx), expected)
 
-    def test_absent_false_and_blank_values_give_no_flags(self) -> None:
-        for config in ({}, {"unattended": False, "grants_dir": " \t"}, {"grants_dir": None}):
+    def test_false_and_a_blank_path_are_said_as_flags(self) -> None:
+        ctx = StubContext({"unattended": False, "grants_dir": " \t"})
+        self.assertEqual(settings.grant_flags(ctx), ["--unattended=false", "--grants-dir="])
+        self.assertEqual(settings.settings_flags(ctx), ["--unattended=false", "--grants-dir="])
+
+    def test_absent_values_give_no_flags(self) -> None:
+        for config in ({}, {"unattended": None, "grants_dir": None}):
             with self.subTest(config=config):
                 ctx = StubContext(config)
                 self.assertEqual(settings.grant_flags(ctx), [])
@@ -44,7 +49,8 @@ class GrantCallsTest(FakeCliCase):
     def test_target_and_run_receive_the_same_grant_flags(self) -> None:
         for config, flags in (
             ({"unattended": True, "grants_dir": " ~/grants \n"}, ["--unattended", "--grants-dir", "~/grants"]),
-            ({"unattended": False, "grants_dir": " \t"}, []),
+            ({"unattended": False, "grants_dir": " \t"}, ["--unattended=false", "--grants-dir="]),
+            ({}, []),
         ):
             with self.subTest(config=config):
                 self.log.unlink(missing_ok=True)

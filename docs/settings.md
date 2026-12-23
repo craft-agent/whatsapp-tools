@@ -27,6 +27,10 @@ stored where the host keeps secrets. Without it no write runs while
 unattended and no grant can be created. Codex forwards it alongside the
 settings' variables, as described below.
 
+A flag that is on or off, such as `--read-only`, means `true` alone;
+`--read-only=false` turns off what the variable turns on. After the `=` it
+takes `true`, `false`, `1` or `0`, as the variable does.
+
 Lists are comma-separated in a flag or a variable. `state_dir`, `download_dir`,
 `send_dirs` and `exclude_chats` are this package's own settings, listed in
 `options` in `src/project.ts` and read the same way. A `path` is trimmed; `~`
@@ -60,6 +64,10 @@ bounds. Where each harness reads them:
           read_only: false
           exclude_tools: []
   ```
+
+  A setting given there wins over its variable, also when it is `false`, an
+  empty list or a blank text (except a blank `language`, which counts as left
+  out). Leave a setting out to let its variable apply.
 
   Without a `language` setting, the approval card follows Hermes's own
   `display.language` (or `HERMES_LANGUAGE`), the language of its approval

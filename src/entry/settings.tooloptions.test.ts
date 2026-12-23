@@ -67,8 +67,21 @@ describe("command-line tool options", () => {
     expect(parse([], { DEMO_ENABLED: value }).options.enabled).toBe(expected)
   })
 
-  test("rejects boolean values on flags and invalid environment values", () => {
-    expect(failure(() => parse(["--enabled=false"])).message).toBe("Option --enabled takes no value.")
+  test("a boolean flag takes a value after =, which wins over its variable", () => {
+    expect(parse(["--enabled=false"], { DEMO_ENABLED: "true" }).options).toEqual({ enabled: false })
+    expect(parse(["--enabled=true"], { DEMO_ENABLED: "false" }).options).toEqual({ enabled: true })
+    expect(parseTargetSettings(["--enabled=false"], { DEMO_ENABLED: "true" }, typedProfile).options).toEqual({
+      enabled: false,
+    })
+  })
+
+  test("rejects a boolean value that is no such word, naming its source", () => {
+    for (const value of ["yes", ""]) {
+      expect(failure(() => parse([`--enabled=${value}`])).message).toBe(
+        `Unknown value "${value}" in --enabled; use one of 1, true, 0, false.`,
+      )
+    }
+    expect(failure(() => parse(["--enabled", "false"])).message).toBe('Unknown option "false".')
     expect(failure(() => parse([], { DEMO_ENABLED: "yes" })).message).toContain("DEMO_ENABLED")
   })
 
@@ -350,7 +363,7 @@ describe("bounded tool options", () => {
       limit_dir: "/b",
       verbose: true,
     })
-    expect(failure(() => read(["--verbose=true"])).message).toBe("Option --verbose takes no value.")
+    expect(read(["--verbose=false"], { DEMO_VERBOSE: "1" })).toEqual({ verbose: false })
     expect(read([], { DEMO_VERBOSE: "0", DEMO_PLAIN: "x" })).toEqual({ verbose: false, plain: "x" })
     expect(readOption("verbose", true)).toEqual({ verbose: true })
     expect(failure(() => readOption("plain", 1)).message).toBe('Option "plain" must be text.')

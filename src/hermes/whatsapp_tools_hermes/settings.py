@@ -17,11 +17,16 @@ class SettingsError(ValueError):
     """A setting has a value of the wrong type."""
 
 
-def _names(key: str, value: Any) -> str | None:
-    """A list of names as the comma-separated text a flag takes; ``None`` for no names."""
+def _text_flag(flag: str, text: str) -> list[str]:
+    """``flag`` with ``text`` as its value; an empty text needs the ``=`` form, where it means unset."""
+    return [flag, text] if text else [f"{flag}="]
+
+
+def _names(key: str, value: Any) -> str:
+    """A list of names as the comma-separated text a flag takes; empty for no names."""
     if not isinstance(value, list) or not all(isinstance(item, str) for item in value):
         raise SettingsError(f'setting "{key}" must be a list of names')
-    return ",".join(value) or None
+    return ",".join(value)
 
 
 def language_setting(ctx: PluginContext) -> str | None:
@@ -68,11 +73,11 @@ def _option_flag(name: str, declaration: str | dict[str, object], value: Any) ->
         if not isinstance(value, str):
             expected = "a path" if kind == "path" else "text"
             raise SettingsError(f'setting "{name}" must be {expected}')
-        return [flag, text] if (text := value.strip()) else []
+        return _text_flag(flag, value.strip())
     if kind == "boolean":
         if not isinstance(value, bool):
             raise SettingsError(f'setting "{name}" must be true or false')
-        return [flag] if value else []
+        return [flag if value else f"{flag}=false"]
     if kind == "number":
         if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
             raise SettingsError(f'setting "{name}" must be a finite number')
@@ -81,8 +86,7 @@ def _option_flag(name: str, declaration: str | dict[str, object], value: Any) ->
         if not isinstance(value, list) or not all(isinstance(item, str) and "," not in item for item in value):
             expected = "paths" if kind == "paths" else "strings"
             raise SettingsError(f'setting "{name}" must be a list of {expected} without commas')
-        items = [item.strip() for item in value if item.strip()]
-        return [flag, ",".join(items)] if items else []
+        return _text_flag(flag, ",".join(item.strip() for item in value if item.strip()))
     raise SettingsError(f'unknown option type "{kind}" for "{name}"')
 
 
@@ -103,8 +107,10 @@ def settings_flags(ctx: PluginContext) -> list[str]:
     """Read the selection, grant and package settings and return the flags that say the same.
 
     A setting that is absent gives no flag, so the command line's own defaults
-    (and ``WHATSAPP_TOOLS_*`` variables) apply. A wrong type is refused rather
-    than ignored, since ignoring ``read_only`` would loosen what the person asked for.
+    (and ``WHATSAPP_TOOLS_*`` variables) apply. One that is ``false``, empty or
+    blank gives a flag that says so, since the variable would apply without it. A wrong
+    type is refused rather than ignored, since ignoring ``read_only`` would loosen what
+    the person asked for.
 
     Raises:
         SettingsError: a setting has a value of the wrong type.
@@ -114,19 +120,15 @@ def settings_flags(ctx: PluginContext) -> list[str]:
     toolsets = ctx.get_config("toolsets")
     if toolsets == ALL_TOOLSETS:
         flags += ["--toolsets", ALL_TOOLSETS]
-    elif toolsets is not None and (names := _names("toolsets", toolsets)):
-        flags += ["--toolsets", names]
+    elif toolsets is not None:
+        flags += _text_flag("--toolsets", _names("toolsets", toolsets))
 
-    read_only = ctx.get_config("read_only")
-    if read_only is not None and not isinstance(read_only, bool):
-        raise SettingsError('setting "read_only" must be true or false')
-    if read_only:
-        flags.append("--read-only")
+    flags += option_flags(ctx, {"read_only": "boolean"})
 
     for key, flag in (("tools", "--tools"), ("exclude_tools", "--exclude-tools")):
         value = ctx.get_config(key)
-        if value is not None and (names := _names(key, value)):
-            flags += [flag, names]
+        if value is not None:
+            flags += _text_flag(flag, _names(key, value))
 
     return [*flags, *option_flags(ctx), *grant_flags(ctx)]
 

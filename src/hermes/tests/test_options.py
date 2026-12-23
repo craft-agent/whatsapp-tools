@@ -67,6 +67,23 @@ class ToolOptionsTest(FakeCliCase):
         self.assertEqual(calls[1]["argv"], ["run", "demo_thing_create", "--cwd", CWD, *options])
         self.assertEqual(calls[2]["argv"], ["target", "demo_thing_create", "--cwd", CWD, "--language=ja", *options])
 
+    def test_false_reaches_every_command_that_takes_the_setting(self) -> None:
+        self.reply("run demo_thing_create", stdout='{"result":{}}')
+        self.reply("target demo_thing_create", stdout='{"resources":["north"]}')
+        with mock.patch.object(project, "OPTIONS", {"note_pinned": "boolean"}):
+            ctx = self.register({"read_only": False, "unattended": False, "note_pinned": False})
+        ctx.tools["demo_thing_create"]["handler"]({"target": "north"})
+        ctx.hooks[0][1](tool_name="demo_thing_create", args={"target": "north"})
+        options = ["--note-pinned=false", "--unattended=false"]
+        self.assertEqual(
+            [call["argv"] for call in self.calls()],
+            [
+                ["list", "--read-only=false", *options],
+                ["run", "demo_thing_create", "--cwd", CWD, "--read-only=false", *options],
+                ["target", "demo_thing_create", "--cwd", CWD, *options],
+            ],
+        )
+
     def test_wrong_option_types_register_nothing(self) -> None:
         with mock.patch.object(project, "OPTIONS", {"note_count": "number"}):
             ctx = self.register({"note_count": True})

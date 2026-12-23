@@ -46,6 +46,7 @@ describe.each(readers)("the grant settings of %s", (_name, read) => {
     expect(read([], env)).toMatchObject({ unattended: true, dir: "/env/grants" })
     expect(read(["--grants-dir", "/flag/grants"], env)).toMatchObject({ unattended: true, dir: "/flag/grants" })
     expect(read(["--unattended"], { DEMO_UNATTENDED: "false" }).unattended).toBe(true)
+    expect(read(["--unattended=false"], env)).toMatchObject({ unattended: false, dir: "/env/grants" })
     expect(read([], { DEMO_UNATTENDED: "0" }).unattended).toBe(false)
   })
 
@@ -73,8 +74,8 @@ describe.each(readers)("the grant settings of %s", (_name, read) => {
     )
   })
 
-  test("refuse a value of --unattended and a bad variable, naming them", () => {
-    expect(failure(() => read(["--unattended=1"], {})).message).toContain("--unattended")
+  test("refuse a bad value of --unattended and a bad variable, naming them", () => {
+    expect(failure(() => read(["--unattended=yes"], {})).message).toContain("--unattended")
     expect(failure(() => read([], { DEMO_UNATTENDED: "yes" })).message).toContain("DEMO_UNATTENDED")
   })
 
