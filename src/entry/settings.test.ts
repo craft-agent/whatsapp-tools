@@ -287,6 +287,14 @@ describe("parseSettings", () => {
     expect(failure(() => parse([], { DEMO_DOWNLOAD_DIR: "rel/path" })).message).toContain("DEMO_DOWNLOAD_DIR")
   })
 
+  test("an empty list given as a flag keeps its variable from applying", () => {
+    const env = { DEMO_TOOLSETS: "gamma", DEMO_TOOLS: "x", DEMO_EXCLUDE_TOOLS: "y" }
+    const settings = parse(["--toolsets=", "--tools=", "--exclude-tools="], env)
+    expect(settings.toolsets).toBeUndefined()
+    expect(settings.tools).toEqual([])
+    expect(settings.exclude_tools).toEqual([])
+  })
+
   test("drops empty list items", () => {
     const settings = parse(["--toolsets", "alpha,,beta,", "--tools", ",a, ,b"])
     expect(settings.toolsets).toEqual(["alpha", "beta"])
@@ -312,7 +320,23 @@ describe("parseSettings", () => {
   test("a flag without a value is rejected, naming it", () => {
     expect(failure(() => parse(["--toolsets"])).message).toContain("--toolsets")
     expect(failure(() => parse(["--tools", "--read-only"])).message).toContain("--tools")
-    expect(failure(() => parse(["--read-only=1"])).message).toContain("--read-only")
+  })
+
+  test.each([
+    ["1", true],
+    ["TRUE", true],
+    ["0", false],
+    ["false", false],
+  ])("--read-only=%s is %p, whatever its variable says", (value, expected) => {
+    for (const variable of ["true", "false", "yes"]) {
+      expect(parse([`--read-only=${value}`], { DEMO_READ_ONLY: variable }).read_only).toBe(expected)
+    }
+  })
+
+  test("a --read-only value that is no boolean word is rejected, naming the flag", () => {
+    for (const value of ["yes", ""]) {
+      expect(failure(() => parse([`--read-only=${value}`])).message).toContain(`"${value}" in --read-only`)
+    }
   })
 
   test("a bad confirm mode is rejected, naming it", () => {

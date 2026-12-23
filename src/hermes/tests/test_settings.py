@@ -39,8 +39,15 @@ class SettingsFlagsTest(unittest.TestCase):
         self.assertEqual(self.flags(toolsets="all"), ["--toolsets", "all"])
         self.assertEqual(self.flags(toolsets=["all"]), ["--toolsets", "all"])
 
-    def test_false_and_empty_settings_give_no_flag(self) -> None:
-        self.assertEqual(self.flags(toolsets=[], read_only=False, tools=[], exclude_tools=[]), [])
+    def test_false_is_said_and_null_is_absent(self) -> None:
+        self.assertEqual(self.flags(read_only=False), ["--read-only=false"])
+        self.assertEqual(self.flags(read_only=None), [])
+
+    def test_an_empty_list_is_said_and_null_is_absent(self) -> None:
+        self.assertEqual(
+            self.flags(toolsets=[], tools=[], exclude_tools=[]), ["--toolsets=", "--tools=", "--exclude-tools="]
+        )
+        self.assertEqual(self.flags(toolsets=None, tools=None, exclude_tools=None), [])
 
     def test_directory_settings_become_flags_after_the_selection(self) -> None:
         self.assertEqual(
@@ -51,15 +58,15 @@ class SettingsFlagsTest(unittest.TestCase):
         self.assertEqual(self.flags(download_dir="/custom/files"), ["--download-dir", "/custom/files"])
         self.assertEqual(self.flags(send_dirs=["/a"], read_only=True), ["--read-only", "--send-dirs", "/a"])
 
-    def test_absent_blank_and_empty_directory_settings_give_no_flag(self) -> None:
-        for config in (
-            {"state_dir": None},
-            {"state_dir": "  ", "download_dir": ""},
-            {"send_dirs": []},
-            {"send_dirs": ["", "  "]},
+    def test_blank_and_empty_directory_settings_are_said_and_null_is_absent(self) -> None:
+        for config, flags in (
+            ({"state_dir": None}, []),
+            ({"state_dir": "  ", "download_dir": ""}, ["--state-dir=", "--download-dir="]),
+            ({"send_dirs": []}, ["--send-dirs="]),
+            ({"send_dirs": ["", "  "]}, ["--send-dirs="]),
         ):
             with self.subTest(config=config):
-                self.assertEqual(self.flags(**config), [])
+                self.assertEqual(self.flags(**config), flags)
 
     def test_a_wrong_type_is_refused(self) -> None:
         for config in (
@@ -99,20 +106,27 @@ class OptionFlagsTest(unittest.TestCase):
         with mock.patch.object(project, "OPTIONS", options):
             self.assertEqual(settings.settings_flags(ctx), expected)
 
-    def test_absent_and_empty_values_give_no_flags(self) -> None:
+    def test_absent_values_give_no_flags(self) -> None:
         options = {"note_text": "text", "note_pinned": "boolean", "note_count": "number", "note_tags": "list"}
-        for config in (
-            {},
-            {"note_text": None},
-            {"note_text": " \t", "note_pinned": False, "note_tags": [" ", ""]},
-            {"note_tags": []},
-        ):
+        for config in ({}, dict.fromkeys(options)):
             with self.subTest(config=config):
                 self.assertEqual(settings.option_flags(StubContext(config), options), [])
 
-    def test_zero_is_not_absent(self) -> None:
+    def test_blank_and_empty_values_are_said(self) -> None:
+        options = {"note_text": "text", "note_tags": "list"}
+        for config in ({"note_text": "", "note_tags": []}, {"note_text": " \t", "note_tags": [" ", ""]}):
+            with self.subTest(config=config):
+                self.assertEqual(
+                    settings.option_flags(StubContext(config), options), ["--note-text=", "--note-tags="]
+                )
+
+    def test_zero_and_false_are_not_absent(self) -> None:
         self.assertEqual(
             settings.option_flags(StubContext({"note_count": 0}), {"note_count": "number"}), ["--note-count", "0"]
+        )
+        self.assertEqual(
+            settings.option_flags(StubContext({"note_pinned": False}), {"note_pinned": "boolean"}),
+            ["--note-pinned=false"],
         )
 
     def test_paths_are_trimmed_but_not_expanded_or_checked(self) -> None:
@@ -122,16 +136,22 @@ class OptionFlagsTest(unittest.TestCase):
             settings.option_flags(ctx, options), ["--notes-dir", "~/notes", "--extra-dirs", "/notes,relative"]
         )
 
-    def test_absent_and_blank_paths_give_no_flags(self) -> None:
+    def test_blank_paths_are_said_and_absent_ones_give_no_flags(self) -> None:
         options = {"notes_dir": "path", "extra_dirs": {"type": "paths", "min": 1}}
-        for config in ({}, {"notes_dir": None}, {"notes_dir": " \t", "extra_dirs": ["", " "]}, {"extra_dirs": []}):
+        for config, flags in (
+            ({}, []),
+            ({"notes_dir": None, "extra_dirs": None}, []),
+            ({"notes_dir": " \t", "extra_dirs": ["", " "]}, ["--notes-dir=", "--extra-dirs="]),
+            ({"extra_dirs": []}, ["--extra-dirs="]),
+        ):
             with self.subTest(config=config):
-                self.assertEqual(settings.option_flags(StubContext(config), options), [])
+                self.assertEqual(settings.option_flags(StubContext(config), options), flags)
 
     def test_dict_declarations_give_the_same_flags(self) -> None:
         for kind, value, bounds in (
             ("text", " hello ", {}),
             ("boolean", True, {}),
+            ("boolean", False, {}),
             ("number", -2.5, {"integer": True, "min": 1, "max": 50}),
             ("list", [" a ", "b", "c"], {"min": 1, "max": 2}),
             ("path", " ~/notes ", {}),

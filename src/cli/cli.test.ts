@@ -74,6 +74,14 @@ describe("list", () => {
     expect(json(run).map((entry: { id: string }) => entry.id)).toEqual([ADMIN_ID])
   })
 
+  test("--read-only=false lists the write tools that the variable takes away", async () => {
+    const env = { DEMO_TOOLSETS: "all", DEMO_READ_ONLY: "true" }
+    const ids = async (...flags: string[]) =>
+      json(await cli(["list", ...flags], "", { env })).map((entry: { id: string }) => entry.id)
+    expect(await ids()).toEqual([READ_ID])
+    expect(await ids("--read-only=false")).toContain(ADD_ID)
+  })
+
   test("lists nothing as an empty array", async () => {
     expect(json(await cli(["list", "--toolsets", "beta", "--exclude-tools", ADMIN_ID]))).toEqual([])
     expect(json(await cli(["list"], "", { specs: [] }))).toEqual([])

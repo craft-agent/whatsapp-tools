@@ -37,7 +37,7 @@ type OptionName = "toolsets" | "read_only" | "tools" | "exclude_tools" | "confir
 const GRANT_OPTION_NAMES = ["unattended", "grants_dir"] as const satisfies readonly OptionName[]
 type GrantOptionName = (typeof GRANT_OPTION_NAMES)[number]
 
-/** A setting's command-line flag and the end of its environment variable, which follows the profile's prefix; a boolean flag takes no value. */
+/** A setting's command-line flag and the end of its environment variable, which follows the profile's prefix; a boolean flag means `true` alone and takes a value only after `=`. */
 type Option = { flag: string; envSuffix: string; boolean?: true }
 
 const OPTIONS: Record<OptionName, Option> = {
@@ -100,8 +100,7 @@ function readFlags(argv: string[], profile: EntryProfile): Record<string, string
     const option = byFlag.get(flag)
     if (!arg.startsWith("--") || !option) throw new ToolError("invalid_argument", `Unknown option "${arg}".`)
     if (option.boolean) {
-      if (equals !== -1) throw new ToolError("invalid_argument", `Option ${flag} takes no value.`)
-      given[option.name] = "true"
+      given[option.name] = equals === -1 ? "true" : arg.slice(equals + 1)
       continue
     }
     const value = equals === -1 ? argv[++i] : arg.slice(equals + 1)

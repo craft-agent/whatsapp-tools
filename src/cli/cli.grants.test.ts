@@ -203,6 +203,13 @@ describe("target and person_only", () => {
 })
 
 describe("the grant settings of the command line", () => {
+  test("--unattended=false wins over the variable for run and target", async () => {
+    const env = { DEMO_GRANT_KEY: KEY_TEXT, DEMO_UNATTENDED: "true", DEMO_GRANTS_DIR: store.dir }
+    expect(error(await cli(run(), ARGS, env)).details.reason).toBe("no_grant")
+    expect(json(await cli(run(["--unattended=false"]), ARGS, env))).toEqual({ result: { ok: true } })
+    expect(json(await cli(target(["--unattended=false"]), ARGS, env))).toMatchObject({ resources: ["/work/a.md"] })
+  })
+
   test.each([
     [["--grants-dir=rel"], {}, "--grants-dir"],
     [[], { DEMO_GRANTS_DIR: "rel" }, "DEMO_GRANTS_DIR"],
