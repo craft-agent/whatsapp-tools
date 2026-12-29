@@ -197,27 +197,6 @@ export const gatedSpecs: ToolSpec[] = [
   }),
 ]
 
-export const NEEDY_ID = "demo_thing_move"
-
-/** The tool that needs its description, to add after `specs`, which has none. */
-export const needySpecs: ToolSpec[] = [
-  defineTool({
-    id: NEEDY_ID,
-    title: NEEDY_ID,
-    description: NEEDY_ID,
-    toolset: "alpha",
-    class: "add",
-    input: writeInput,
-    output,
-    targets: areaTargets,
-    needsDescription: true,
-    describe: (args) => ({ facts: [{ label: "Area", value: args.area ?? "here" }] }),
-    async execute(args, ctx) {
-      return { tool: NEEDY_ID, cwd: ctx.cwd, count: args.count, own_dir: ctx.ownDir }
-    },
-  }),
-]
-
 export type Run = { code: number; stdout: string; stderr: string }
 
 /** Runs the command line over the fixture specs and collects what it writes. */
