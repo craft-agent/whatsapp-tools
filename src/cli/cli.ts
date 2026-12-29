@@ -285,9 +285,11 @@ const PERSON_COMMANDS: Partial<Record<string, (argv: string[], io: CommandIo) =>
  * a cut value or text left out, and `dropped` the number of facts left out
  * past the eighth, each present only when it is above zero), and a `pin` (64 hex digits, independent of the
  * language) of that description and the resources when there is a description.
- * A call the tool's gate refuses is answered with `{"refused": {"code", "message", "details"?}}`
- * alone and `EXIT_OK`: nothing may let it run, so the caller blocks it without
- * asking. `run` runs the gate too, and fails with its code. While `--unattended`
+ * A call the tool's gate or its describer refuses is answered with
+ * `{"refused": {"code", "message", "details"?}}` alone and `EXIT_OK`: nothing
+ * may let it run, so the caller blocks it without asking. `run` runs the gate
+ * too, and fails with its code; `run --pin` fails with the describer's refusal
+ * rather than `stale`. While `--unattended`
  * (or `<envPrefix>_UNATTENDED`) says that no one can be asked, a write that no
  * grant in `--grants-dir` covers is refused the same way (`forbidden`, with
  * `details.reason`) by both `run` and `target`, and `target` adds
