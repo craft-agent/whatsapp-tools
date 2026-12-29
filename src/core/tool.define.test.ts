@@ -88,6 +88,24 @@ describe("defineTool", () => {
     expect(() => defineTool({ ...base, id: "demo_thing_create", intent })).toThrow(/intent without braces/)
   })
 
+  const describeCall = () => ({ facts: [] })
+
+  test("accepts needsDescription with a describe", () => {
+    const given = { ...base, id: "demo_thing_create", needsDescription: true, describe: describeCall } as const
+    expect(() => defineTool(given)).not.toThrow()
+  })
+
+  test("rejects needsDescription without a describe", () => {
+    expect(() => defineTool({ ...base, id: "demo_thing_create", needsDescription: true })).toThrow(
+      /must give a describe/,
+    )
+  })
+
+  test("rejects needsDescription on a read tool", () => {
+    const given = { ...base, id: "demo_thing_read", class: "read", needsDescription: true } as const
+    expect(() => defineTool({ ...given, describe: describeCall })).toThrow(/must not need a description/)
+  })
+
   test("takes a targets resolver that reads the parsed arguments and the context", async () => {
     const given = defineTool({
       ...base,
