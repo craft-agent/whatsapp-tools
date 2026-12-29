@@ -1,4 +1,4 @@
-import { isAbortError, isRefusal } from "./errors"
+import { ToolError, isAbortError, isRefusal, isToolError } from "./errors"
 import type { CallDescription, CallFact, CallHeadline, CallText, CallValue, ToolContext, ToolSpec } from "./tool"
 
 /** How many facts an approval description keeps. */
@@ -184,6 +184,71 @@ export function cutDescription({ headline, facts, text, pins }: CallDescription)
   }
 }
 
+/** An answer of a describer as a description, uncut, or `undefined` when it has another shape or shows nothing. */
+function descriptionOf(answer: unknown): CallDescription | undefined {
+  if (!isRecord(answer)) return undefined
+  if (!("facts" in answer) || !Array.isArray(answer.facts)) return undefined
+  const entries: unknown[] = Array.from(answer.facts)
+  if (!entries.every(isFact)) return undefined
+  if (answer.text !== undefined && !isText(answer.text)) return undefined
+  const kept = pinsOf(answer.pins)
+  if (kept === undefined) return undefined
+
+  const facts = entries.map(({ label, value }) => ({ label, value: copyValue(value) }))
+  const headline = answer.headline === undefined ? undefined : headlineOf(answer.headline)
+  const text =
+    answer.text === undefined || answer.text.body === ""
+      ? undefined
+      : { label: answer.text.label, body: answer.text.body }
+  if (headline === undefined && facts.length === 0 && text === undefined) return undefined
+  return { ...(headline && { headline }), facts, ...(text && { text }), ...kept }
+}
+
+/**
+ * What describing a call came to. `failure` says why there is no description;
+ * neither is there for a tool without a describer and for arguments the input
+ * schema rejects (that failure is the caller's to name).
+ */
+export type DescribedCall =
+  { description: CallDescription; failure?: undefined } | { description?: undefined; failure?: ToolError }
+
+/** The failure of a call that could not be described for a reason that no `ToolError` names. */
+export function undescribed(options?: { cause: unknown }): ToolError {
+  return new ToolError("internal_error", "Could not describe this call for its approval, so it did not run.", options)
+}
+
+/**
+ * The description of a call, uncut (see `wholeCallDescription`), or why there
+ * is none: a `ToolError` the describer throws as it is, and `internal_error`
+ * for any other error and for an answer of another shape or with nothing to
+ * show. A cancellation is rethrown.
+ */
+export async function describedCall(
+  spec: Pick<ToolSpec, "input" | "describe">,
+  args: unknown,
+  ctx: ToolContext,
+): Promise<DescribedCall> {
+  if (!spec.describe) return {}
+  const parsed = spec.input.strict().safeParse(args)
+  if (!parsed.success) return {}
+
+  let answer: unknown
+  try {
+    answer = await spec.describe(parsed.data, ctx)
+  } catch (error) {
+    if (isAbortError(error) || ctx.signal?.aborted) throw error
+    return { failure: isToolError(error) ? error : undescribed({ cause: error }) }
+  }
+  const description = descriptionOf(answer)
+  if (description !== undefined) return { description }
+  return {
+    failure: new ToolError(
+      "internal_error",
+      "The description of this call has another shape than a prompt shows, or nothing to show, so it did not run.",
+    ),
+  }
+}
+
 /**
  * What a call carries, which the pin takes: an optional headline, facts and
  * an optional text, all uncut and every fact kept. A tool without a
@@ -201,33 +266,9 @@ export async function wholeCallDescription(
   args: unknown,
   ctx: ToolContext,
 ): Promise<CallDescription | undefined> {
-  if (!spec.describe) return undefined
-  const parsed = spec.input.strict().safeParse(args)
-  if (!parsed.success) return undefined
-
-  let answer: unknown
-  try {
-    answer = await spec.describe(parsed.data, ctx)
-  } catch (error) {
-    if (isAbortError(error) || ctx.signal?.aborted || isRefusal(error)) throw error
-    return undefined
-  }
-  if (!isRecord(answer)) return undefined
-  if (!("facts" in answer) || !Array.isArray(answer.facts)) return undefined
-  const entries: unknown[] = Array.from(answer.facts)
-  if (!entries.every(isFact)) return undefined
-  if (answer.text !== undefined && !isText(answer.text)) return undefined
-  const kept = pinsOf(answer.pins)
-  if (kept === undefined) return undefined
-
-  const facts = entries.map(({ label, value }) => ({ label, value: copyValue(value) }))
-  const headline = answer.headline === undefined ? undefined : headlineOf(answer.headline)
-  const text =
-    answer.text === undefined || answer.text.body === ""
-      ? undefined
-      : { label: answer.text.label, body: answer.text.body }
-  if (headline === undefined && facts.length === 0 && text === undefined) return undefined
-  return { ...(headline && { headline }), facts, ...(text && { text }), ...kept }
+  const { description, failure } = await describedCall(spec, args, ctx)
+  if (isRefusal(failure)) throw failure
+  return description
 }
 
 /**
