@@ -53,8 +53,9 @@ def copy_plugin(destination: Path) -> Path:
 
 load_root(ROOT, ROOT_NAME)
 package = sys.modules[f"{ROOT_NAME}.{IMPL}"]
-approval, listing, plugin, project, runtime, settings, skills, tools = (
+approval, environment, listing, plugin, project, runtime, settings, skills, tools = (
     package.approval,
+    package.environment,
     package.listing,
     package.plugin,
     package.project,
