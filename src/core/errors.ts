@@ -12,7 +12,13 @@ export type ErrorCode =
   | "internal_error"
 
 /** The codes of a failure that says the call itself cannot run. */
-const REFUSAL_CODES: readonly ErrorCode[] = ["invalid_argument", "forbidden", "not_found", "stale", "unauthenticated"]
+const REFUSAL_CODES = [
+  "invalid_argument",
+  "forbidden",
+  "not_found",
+  "stale",
+  "unauthenticated",
+] as const satisfies readonly ErrorCode[]
 
 /** A value that JSON can carry. */
 export type JsonValue = string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue }
@@ -53,8 +59,8 @@ export function isToolError(error: unknown): error is ToolError {
  * Whether an error is a failure that says the call itself cannot run whatever a
  * person answers; every other failure says nothing about the call.
  */
-export function isRefusal(error: unknown): error is ToolError {
-  return isToolError(error) && REFUSAL_CODES.includes(error.code)
+export function isRefusal(error: unknown): error is ToolError & { readonly code: (typeof REFUSAL_CODES)[number] } {
+  return isToolError(error) && REFUSAL_CODES.some((code) => code === error.code)
 }
 
 /** Whether an error is a cancellation, which is never a tool failure to report or record. */

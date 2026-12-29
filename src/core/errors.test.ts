@@ -20,6 +20,12 @@ describe("isRefusal", () => {
   ])("is false for %s", (_, error) => {
     expect(isRefusal(error)).toBe(false)
   })
+
+  test("leaves a ToolError that is no refusal its type", () => {
+    const error = new ToolError("upstream_error", "No.")
+    const code: ErrorCode | undefined = isRefusal(error) ? undefined : error.code
+    expect(code).toBe("upstream_error")
+  })
 })
 
 describe("ToolError", () => {
