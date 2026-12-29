@@ -80,6 +80,23 @@ bounds. Where each harness reads them:
   started with, and `hermes chat` runs the tools there while it runs; restart
   it (`hermes gateway restart`) after changing one.
 
+  Under a gateway that serves several profiles (`gateway.multiplex_profiles`),
+  the command line gets the secrets of the profile whose turn calls it, over
+  the gateway's own environment. Keep the grant key and the tools' credentials
+  in each profile's `.env` or secret source: one set only in the gateway's
+  environment reaches no profile but the one the gateway was started for.
+  Profiles with different grant keys need a `grants_dir` each, since a grant
+  signed with another key counts as tampered with and stops every unattended
+  write. Any other variable of the gateway, such as
+  `WHATSAPP_TOOLS_READ_ONLY`, holds for every profile that does not set it
+  itself.
+
+  This describes plugins that run inside the gateway, Hermes's default. With
+  `plugins.isolation: host`, Hermes builds the environment of each profile's
+  plugins itself: a secret set only in the gateway's environment can then
+  reach every profile, and a setting from the `.env` of the profile the
+  gateway was started for reaches no other.
+
 - **Claude Code, Grok Build and Antigravity** start the plugin's server without
   flags and pass it the client's environment, so set the variables in the
   environment the harness runs in.
