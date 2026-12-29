@@ -29,7 +29,8 @@ proposed.
    `src/project.ts` (and `defaultToolsets` when it is on by default), a
    setting of the package's own into `options` (and `OPTIONS` in `project.py`
    with `config_schema` in `plugin.yaml`), and a variable the tool reads
-   besides the settings into `toolVariables`.
+   besides the settings into `toolVariables` (and `SECRET_VARIABLES` in
+   `project.py` when it holds a credential).
 4. Add or update the toolset's skill, `skills/<prefix>-<toolset>/SKILL.md`,
    whose frontmatter names the toolset under `metadata`.
 5. Run `pnpm run build && pnpm run manifests` to list the tool in

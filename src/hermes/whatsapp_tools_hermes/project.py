@@ -11,6 +11,12 @@ CLI_NAME = "whatsapp-tools-cli"
 #: The prefix skills start with: skills named ``<SKILL_PREFIX><topic>`` are registered without it.
 SKILL_PREFIX = "whatsapp-"
 
+#: The environment variables that hold a secret: the grant key, the tools' credentials and what goes with a credential,
+#: such as its account's ID. A name that ends in ``*`` stands for every variable that starts so. Where one gateway
+#: serves several profiles, a tool gets the calling profile's value of each or none. Write SECRET_VARIABLES on one
+#: line with double quotes.
+SECRET_VARIABLES: list[str] = ["WHATSAPP_TOOLS_GRANT_KEY"]
+
 #: The emoji each toolset is shown with.
 TOOLSET_EMOJI: dict[str, str] = {
     "account": "🪪",
@@ -41,6 +47,7 @@ __all__ = [
     "CLI_NAME",
     "OPTIONS",
     "PLUGIN_NAME",
+    "SECRET_VARIABLES",
     "SKILL_PREFIX",
     "TOOLSET_EMOJI",
     "TOOL_TIMEOUT_SECONDS",

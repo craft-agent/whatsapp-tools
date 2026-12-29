@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from support import environment, runtime
+from support import environment, project, runtime
 
 
 def hermes(scope: dict[str, str] | None, *, several: bool) -> Any:
@@ -41,6 +41,12 @@ class ChildEnvironmentTest(unittest.TestCase):
     def process_environment(self, values: dict[str, str]) -> None:
         """Replace the whole environment, so that a failing comparison can only print made-up values."""
         patcher = mock.patch.dict(os.environ, values, clear=True)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def declare_secrets(self) -> None:
+        """Declare made-up secrets, one of them a prefix, in place of the package's."""
+        patcher = mock.patch.object(project, "SECRET_VARIABLES", ["DEMO_KEY", "DEMO_TOKEN", "DEMO_TOKEN_*"])
         patcher.start()
         self.addCleanup(patcher.stop)
 
@@ -89,6 +95,52 @@ class ChildEnvironmentTest(unittest.TestCase):
         self.process_environment({"PATH": "/bin"})
         with hermes({"PATH": "/profile"}, several=True):
             self.assertEqual(environment.child_environment(), {"PATH": "/bin"})
+
+    def test_a_secret_the_calling_profile_lacks_is_left_out(self) -> None:
+        self.declare_secrets()
+        self.process_environment(
+            {
+                "PATH": "/bin",
+                "DEMO_KEY": "gateway",
+                "DEMO_TOKEN": "gateway",
+                "DEMO_TOKEN_WORK": "gateway",
+                "DEMO_TOKENS": "gateway",
+                "DEMO_READ_ONLY": "true",
+            }
+        )
+        with hermes({"DEMO_TOKEN_HOME": "caller"}, several=True):
+            self.assertEqual(
+                environment.child_environment(),
+                {"PATH": "/bin", "DEMO_TOKENS": "gateway", "DEMO_READ_ONLY": "true", "DEMO_TOKEN_HOME": "caller"},
+            )
+
+    def test_a_secret_the_calling_profile_has_is_its_own(self) -> None:
+        self.declare_secrets()
+        self.process_environment({"DEMO_KEY": "gateway", "DEMO_TOKEN_WORK": "gateway"})
+        with hermes({"DEMO_KEY": "caller-key", "DEMO_TOKEN_WORK": "caller-token"}, several=True):
+            self.assertEqual(
+                environment.child_environment(), {"DEMO_KEY": "caller-key", "DEMO_TOKEN_WORK": "caller-token"}
+            )
+
+    def test_no_secret_is_passed_while_no_profile_is_bound(self) -> None:
+        self.declare_secrets()
+        secret = "made-up-gateway-value"
+        self.process_environment(
+            {"PATH": "/bin", "DEMO_KEY": secret, "DEMO_TOKEN_WORK": secret, "DEMO_READ_ONLY": "true"}
+        )
+        with hermes(None, several=True), self.assertLogs(environment.logger, level="DEBUG") as logs:
+            self.assertEqual(environment.child_environment(), {"PATH": "/bin", "DEMO_READ_ONLY": "true"})
+        output = "\n".join(logs.output)
+        self.assertIn("DEMO_KEY", output)
+        self.assertNotIn(secret, output)
+
+    def test_a_gateway_of_one_profile_keeps_its_secrets(self) -> None:
+        self.declare_secrets()
+        self.process_environment({"DEMO_KEY": "gateway", "DEMO_TOKEN_WORK": "gateway"})
+        for scope in (None, {"DEMO_NEW": "caller"}):
+            with self.subTest(scope=scope), hermes(scope, several=False):
+                result = environment.child_environment()
+                self.assertEqual((result["DEMO_KEY"], result["DEMO_TOKEN_WORK"]), ("gateway", "gateway"))
 
 
 class RuntimeEnvironmentTest(unittest.TestCase):
