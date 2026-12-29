@@ -18,7 +18,10 @@ proposed.
    `describe(args, context)` for the prompt also throws there what `execute`
    refuses after the same reads, so the native plugins refuse the call without
    a question; `execute` keeps the check, since the MCP server never describes
-   a call.
+   a call. When the arguments alone do not show what the call will do, as with
+   files to move that are given by path, the tool also declares
+   `needsDescription: true`, and a native plugin refuses a call it cannot
+   describe instead of asking without a description.
 2. Test it beside the spec (`<verb>.test.ts`), calling it through `invoke` as
    the entry points do. A tool that runs a program is tested against a fake of
    that program on `PATH`; no test reaches a real service.
