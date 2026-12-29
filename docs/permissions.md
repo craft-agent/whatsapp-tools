@@ -40,11 +40,13 @@ Where a write is asked about, and where it is not:
   and `--yolo` skip approval, so writes then run unasked. For bounded jobs, see
   [Writes no one is there to approve](#writes-no-one-is-there-to-approve).
 
-A call a tool's `gate` refuses never runs, whatever the answer. OpenCode and
-Hermes refuse it before they ask, so no prompt shows it; Hermes blocks it with
-the tool's error. Claude Code, Codex, Grok Build and Antigravity draw their
-own prompt before the MCP server sees the call, so they may still ask about
-it; the server then refuses it.
+A call a tool's `gate` refuses never runs, whatever the answer. Neither does
+one the tool finds it must refuse while it describes the call for the prompt,
+such as a call on a record that is gone. OpenCode and Hermes refuse both
+before they ask, so no prompt shows them; Hermes blocks the call with the
+tool's error. Claude Code, Codex, Grok Build and Antigravity draw their own
+prompt before the MCP server sees the call, so they may still ask about it;
+the server then refuses it.
 
 ## Writes no one is there to approve
 

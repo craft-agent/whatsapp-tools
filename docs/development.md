@@ -14,7 +14,10 @@ proposed.
    as a permission rule should name it. A tool whose settings can put some
    calls out of reach whatever the person answers gives
    `gate(args, context)`, which throws for such a call; it is refused before
-   anyone is asked, and before `execute`.
+   anyone is asked, and before `execute`. A write tool that gives
+   `describe(args, context)` for the prompt throws there what `execute` would
+   refuse after the same reads, and the call is then refused without a
+   question too.
 2. Test it beside the spec (`<verb>.test.ts`), calling it through `invoke` as
    the entry points do. A tool that runs a program is tested against a fake of
    that program on `PATH`; no test reaches a real service.
