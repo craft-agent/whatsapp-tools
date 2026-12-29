@@ -1076,6 +1076,11 @@ that shares the account.
   send rules refuse by where it is or what it is called make `describe`
   refuse the call, so no prompt is drawn and the call fails as it would have.
   A refused file's bytes are never read for its prompt.
+- **An edit and a delete for everyone need their description** (see "Write
+  classes"). They change what other people have, and a message's id does not
+  say which text goes. So `whatsapp_message_edit` and
+  `whatsapp_message_delete` declare `needsDescription`: while the mirror
+  cannot be read they are refused instead of being asked about.
 - **What changes on its own is never shown.** The number of messages a chat
   holds grows with every message that arrives, and a shown value that moves
   makes the call `stale` (see "Write classes"), so a description shows only
