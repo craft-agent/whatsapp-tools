@@ -299,8 +299,16 @@ describe("V1 permission for the package's own tools", () => {
         throw STOP
       },
     }
-    const { tool } = await createV1Server(PACKAGE_TOOLS, { env: {} })({}, { toolsets: "all" })
-    for (const spec of PACKAGE_TOOLS.filter((candidate) => candidate.class !== "read")) {
+    // These calls carry no arguments and name no real directory, so a tool's own checks may refuse them before the
+    // question. Without those checks, its class alone decides.
+    const specs = PACKAGE_TOOLS.map((spec) => ({
+      ...spec,
+      gate: undefined,
+      describe: undefined,
+      needsDescription: undefined,
+    }))
+    const { tool } = await createV1Server(specs, { env: {} })({}, { toolsets: "all" })
+    for (const spec of specs.filter((candidate) => candidate.class !== "read")) {
       await expect(tool[spec.id]!.execute({}, context)).rejects.toBe(STOP)
     }
   })
