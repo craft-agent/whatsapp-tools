@@ -1,4 +1,12 @@
-export { ToolError, isAbortError, isToolError, type ErrorCode, type ErrorDetails, type JsonValue } from "./errors"
+export {
+  ToolError,
+  isAbortError,
+  isRefusal,
+  isToolError,
+  type ErrorCode,
+  type ErrorDetails,
+  type JsonValue,
+} from "./errors"
 export { abortError, exec, type ExecOptions, type ExecResult } from "./exec"
 export {
   MAX_GRANT_DAYS,

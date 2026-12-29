@@ -1,4 +1,4 @@
-import { isAbortError } from "./errors"
+import { isAbortError, isRefusal } from "./errors"
 import type { CallDescription, CallFact, CallHeadline, CallText, CallValue, ToolContext, ToolSpec } from "./tool"
 
 /** How many facts an approval description keeps. */
@@ -193,8 +193,8 @@ export function cutDescription({ headline, facts, text, pins }: CallDescription)
  * `undefined`, leaving approval to proceed without a description. A bad
  * headline alone is dropped, so the title stands in its place. The pins, at
  * most `MAX_PINS` nonblank names with string values, are kept as given, and
- * none when empty. A cancellation is never turned into `undefined`; it is
- * rethrown.
+ * none when empty. A cancellation and a describer's refusal (see `isRefusal`)
+ * are never turned into `undefined`; they are rethrown.
  */
 export async function wholeCallDescription(
   spec: Pick<ToolSpec, "input" | "describe">,
@@ -209,7 +209,7 @@ export async function wholeCallDescription(
   try {
     answer = await spec.describe(parsed.data, ctx)
   } catch (error) {
-    if (isAbortError(error) || ctx.signal?.aborted) throw error
+    if (isAbortError(error) || ctx.signal?.aborted || isRefusal(error)) throw error
     return undefined
   }
   if (!isRecord(answer)) return undefined
@@ -233,13 +233,19 @@ export async function wholeCallDescription(
 /**
  * What the prompt shows of a call: `wholeCallDescription` cut to the prompt's
  * code point budgets (see `cutDescription`). It gives `undefined` wherever
- * the whole description does.
+ * the whole description does, and for a describer's refusal too, unless the
+ * call is cancelled.
  */
 export async function callDescription(
   spec: Pick<ToolSpec, "input" | "describe">,
   args: unknown,
   ctx: ToolContext,
 ): Promise<CallDescription | undefined> {
-  const whole = await wholeCallDescription(spec, args, ctx)
-  return whole && cutDescription(whole)
+  try {
+    const whole = await wholeCallDescription(spec, args, ctx)
+    return whole && cutDescription(whole)
+  } catch (error) {
+    if (isRefusal(error) && !ctx.signal?.aborted) return undefined
+    throw error
+  }
 }

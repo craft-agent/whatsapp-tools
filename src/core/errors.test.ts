@@ -1,5 +1,26 @@
 import { describe, expect, test } from "bun:test"
-import { ToolError, type ErrorDetails } from "./errors"
+import { ToolError, isRefusal, type ErrorCode, type ErrorDetails } from "./errors"
+
+describe("isRefusal", () => {
+  test.each<ErrorCode>(["invalid_argument", "forbidden", "not_found", "stale", "unauthenticated"])(
+    "is true for %s",
+    (code) => {
+      expect(isRefusal(new ToolError(code, "No."))).toBe(true)
+    },
+  )
+
+  test.each<ErrorCode>(["upstream_error", "rate_limited", "declined", "internal_error"])("is false for %s", (code) => {
+    expect(isRefusal(new ToolError(code, "No."))).toBe(false)
+  })
+
+  test.each<[string, unknown]>([
+    ["a plain Error", new Error("No.")],
+    ["an Error that only has a code", Object.assign(new Error("No."), { code: "forbidden" })],
+    ["undefined", undefined],
+  ])("is false for %s", (_, error) => {
+    expect(isRefusal(error)).toBe(false)
+  })
+})
 
 describe("ToolError", () => {
   test("without details there is no details property", () => {
