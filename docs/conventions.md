@@ -667,6 +667,19 @@ and every entry point checks them the same way.
   basic variables (`PATH`, `HOME` and the like) and those its manifest names,
   and `pnpm run manifests` writes that list from the settings and
   `toolVariables`: a variable left out is set everywhere but in Codex.
+- **A variable that holds a credential is named in `SECRET_VARIABLES` in the
+  Hermes plugin's `project.py` too**, beside the grant key, and so is one that
+  goes with a credential, such as its account's ID. A name that ends in `*`
+  stands for every variable that starts so, for a package that takes one
+  credential per label. A Hermes gateway can serve several profiles from one
+  process, whose environment has the credentials of the profile it was started
+  for. The plugin gives the command line the secrets of the profile whose turn
+  calls it, and leaves out a variable named here that Hermes does not resolve
+  for that profile: a write without a credential fails, while one with another
+  profile's would land in the wrong account. Any other variable is passed on
+  as it is, since leaving out a setting such as `<envPrefix>_READ_ONLY` would
+  loosen what a person set for the whole gateway. A credential is therefore
+  never one of the package's options.
 - **Every call has a time limit**, and a call that is stopped, by that limit
   or by cancellation, has its child process killed: `SIGTERM`, then `SIGKILL`
   after two seconds. A hung program neither holds a harness forever nor
