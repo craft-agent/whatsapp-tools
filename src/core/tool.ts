@@ -382,6 +382,23 @@ function describeResult(result: unknown): string {
 }
 
 /**
+ * The arguments of a call as the tool's input schema reads them, validated as
+ * strict; a bad or unknown one throws `invalid_argument`.
+ */
+export function parseArguments<I extends z.ZodObject<any>>(
+  spec: Pick<ToolSpec<I>, "id" | "input">,
+  rawArgs: unknown,
+): z.output<I> {
+  const args = spec.input.strict().safeParse(rawArgs)
+  if (!args.success) {
+    throw new ToolError("invalid_argument", `Invalid arguments for ${spec.id}: ${describeIssues(args.error)}`, {
+      cause: args.error,
+    })
+  }
+  return args.data as z.output<I>
+}
+
+/**
  * Runs a tool the way every entry point does: validates the raw arguments
  * as strict (`invalid_argument` on a bad or unknown one), runs the tool's
  * `gate` when it has one, checks the grant a write needs while no one can be
@@ -396,17 +413,12 @@ export async function invoke<I extends z.ZodObject<any>, O extends z.ZodObject<a
   rawArgs: unknown,
   ctx: ToolContext,
 ): Promise<z.output<O>> {
-  const args = spec.input.strict().safeParse(rawArgs)
-  if (!args.success) {
-    throw new ToolError("invalid_argument", `Invalid arguments for ${spec.id}: ${describeIssues(args.error)}`, {
-      cause: args.error,
-    })
-  }
-  await spec.gate?.(args.data as z.output<I>, ctx)
-  const use = await grantCheck(spec, args.data, ctx, "record")
+  const args = parseArguments(spec, rawArgs)
+  await spec.gate?.(args, ctx)
+  const use = await grantCheck(spec, args, ctx, "record")
   let outcome = "ok"
   try {
-    const result = await spec.execute(args.data as z.output<I>, ctx)
+    const result = await spec.execute(args, ctx)
     const output = spec.output.safeParse(result)
     if (!output.success) {
       throw new ToolError(
