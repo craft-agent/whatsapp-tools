@@ -134,6 +134,7 @@ export const whatsappMessageEdit = defineTool({
       text: { label: EDIT_WORDS.textLabel, body: request.text },
     }
   },
+  needsDescription: true,
   async execute(args, ctx): Promise<MessageEditOutput> {
     const request = requestOf(args)
     const stateDir = ctx.stateDir

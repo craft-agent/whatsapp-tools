@@ -123,6 +123,7 @@ export const whatsappMessageDelete = defineTool({
       ],
     }
   },
+  needsDescription: true,
   async execute(args, ctx): Promise<MessageDeleteOutput> {
     const request = requestOf(args)
     const stateDir = ctx.stateDir
