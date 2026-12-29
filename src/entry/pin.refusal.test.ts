@@ -102,6 +102,31 @@ describe("approvalOf with a describer that fails", () => {
     )
     expect(await caught(approvalOf(spec, {}, { ...CTX, signal: controller.signal }))).toBe(reason)
   })
+
+  test("never throws the refusal, whenever a cancellation lands after it", async () => {
+    const outcomes = new Set<unknown>()
+    const failure = new ToolError("forbidden", "No.")
+    const reason = new Error("stop")
+    for (let ticks = 0; ticks < 20; ticks++) {
+      const controller = new AbortController()
+      const abortLater = async () => {
+        for (let tick = 0; tick < ticks; tick++) await null
+        controller.abort(reason)
+      }
+      const { spec } = fixture(async () => {
+        void abortLater()
+        throw failure
+      })
+      const approval = approvalOf(spec, {}, { ...CTX, signal: controller.signal })
+      outcomes.add(
+        await approval.then(
+          ({ refused }) => (refused === failure ? "refused" : "approved"),
+          (error: unknown) => error,
+        ),
+      )
+    }
+    expect(outcomes).toEqual(new Set([reason, "refused"]))
+  })
 })
 
 describe("checkPin with a describer that fails", () => {

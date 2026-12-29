@@ -39,7 +39,8 @@ async function resolveCall(
     ])
     return { resources, raw }
   } catch (error) {
-    if (isRefusal(error) && !ctx.signal?.aborted) return { refused: error }
+    if (ctx.signal?.aborted) throw ctx.signal.reason
+    if (isRefusal(error)) return { refused: error }
     throw error
   }
 }

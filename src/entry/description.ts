@@ -166,7 +166,8 @@ export async function timedCallDescription(
     if (outer?.aborted) throw outer.reason
     return description
   } catch (error) {
-    if (outer?.aborted || isRefusal(error)) throw error
+    if (outer?.aborted) throw outer.reason
+    if (isRefusal(error)) throw error
     return undefined
   } finally {
     clearTimeout(timer)
