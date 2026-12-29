@@ -128,7 +128,10 @@ export type ToolSpec<I extends z.ZodObject<any> = z.ZodObject<any>, O extends z.
   /**
    * What the call will do, for the person approving it: a headline template
    * (the intent, else the title, stands without one), facts such as the kind
-   * of target, and the text the call carries under the tool's own label.
+   * of target, and the text the call carries under the tool's own label. It may
+   * refuse the call by throwing a `ToolError` with a refusal code (see
+   * `isRefusal`), only where `execute` would refuse too; the person is then not
+   * asked.
    */
   describe?(args: z.output<I>, ctx: ToolContext): CallDescription | Promise<CallDescription>
   /** What a grant over this tool can limit beyond its targets, rate and expiry; a grant over a tool without it limits those three alone. */
