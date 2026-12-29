@@ -1070,12 +1070,12 @@ that shares the account.
 - **A description only reads.** It reads the mirror with `--read-only` and
   the files with `stat`, their bytes and their hash; it never asks WhatsApp,
   so a person the mirror does not hold is told as new, not as checked.
-- **A call the tool would refuse before acting gets no description.** A chat
-  that is not a JID, a channel or broadcast list, an `…@lid` or a group the
-  mirror does not hold, a chat or message missing from the mirror, and a file
-  the send rules refuse by where it is or what it is called make `describe`
-  fail, so the prompt shows the intent and the targets and the call fails as
-  it would have. A refused file's bytes are never read for its prompt.
+- **A call the tool would refuse before acting asks no one.** A chat that is
+  not a JID, a channel or broadcast list, an `…@lid` or a group the mirror
+  does not hold, a chat or message missing from the mirror, and a file the
+  send rules refuse by where it is or what it is called make `describe`
+  refuse the call, so no prompt is drawn and the call fails as it would have.
+  A refused file's bytes are never read for its prompt.
 - **What changes on its own is never shown.** The number of messages a chat
   holds grows with every message that arrives, and a shown value that moves
   makes the call `stale` (see "Write classes"), so a description shows only
