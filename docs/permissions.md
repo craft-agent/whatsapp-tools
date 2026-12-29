@@ -46,7 +46,7 @@ such as a call on a record that is gone. OpenCode and Hermes refuse both
 before they ask, so no prompt shows them; Hermes blocks the call with the
 tool's error. Claude Code, Codex, Grok Build and Antigravity draw their own
 prompt before the MCP server sees the call, so they may still ask about it;
-the server then refuses it.
+the server or the tool itself then refuses it.
 
 ## Writes no one is there to approve
 
