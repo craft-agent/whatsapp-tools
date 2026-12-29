@@ -161,6 +161,7 @@ function describeSpec(spec: ToolSpec) {
     id: spec.id,
     title: spec.title,
     ...(spec.intent !== undefined && { intent: spec.intent }),
+    ...(spec.needsDescription && { needs_description: true }),
     description: spec.description,
     toolset: spec.toolset,
     class: spec.class,
@@ -270,7 +271,8 @@ const PERSON_COMMANDS: Partial<Record<string, (argv: string[], io: CommandIo) =>
 
 /**
  * The command line of the package, for callers that are not a harness's own
- * plugin: `list` answers with the selected tools, `run` runs one with the
+ * plugin: `list` answers with the selected tools (with `"needs_description": true`
+ * for a tool that declares it), `run` runs one with the
  * arguments on standard input (with `--pin <hex>`, only if what `target`
  * answered with that `pin` is unchanged, else `stale` and nothing runs), and
  * `target` answers with what a call would write to (`{"resources": [...]}`), the tool's `title`, its `intent` when it
