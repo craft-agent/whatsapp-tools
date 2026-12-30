@@ -14,7 +14,14 @@ proposed.
    as a permission rule should name it. A tool whose settings can put some
    calls out of reach whatever the person answers gives
    `gate(args, context)`, which throws for such a call; it is refused before
-   anyone is asked, and before `execute`.
+   anyone is asked, and before `execute`. A write tool that gives
+   `describe(args, context)` for the prompt also throws there what `execute`
+   refuses after the same reads, so the native plugins refuse the call without
+   a question; `execute` keeps the check, since the MCP server never describes
+   a call. When the arguments alone do not show what the call will do, as with
+   files to move that are given by path, the tool also declares
+   `needsDescription: true`, and a native plugin refuses a call it cannot
+   describe instead of asking without a description.
 2. Test it beside the spec (`<verb>.test.ts`), calling it through `invoke` as
    the entry points do. A tool that runs a program is tested against a fake of
    that program on `PATH`; no test reaches a real service.
@@ -22,7 +29,8 @@ proposed.
    `src/project.ts` (and `defaultToolsets` when it is on by default), a
    setting of the package's own into `options` (and `OPTIONS` in `project.py`
    with `config_schema` in `plugin.yaml`), and a variable the tool reads
-   besides the settings into `toolVariables`.
+   besides the settings into `toolVariables` (and `SECRET_VARIABLES` in
+   `project.py` when it holds a credential).
 4. Add or update the toolset's skill, `skills/<prefix>-<toolset>/SKILL.md`,
    whose frontmatter names the toolset under `metadata`.
 5. Run `pnpm run build && pnpm run manifests` to list the tool in

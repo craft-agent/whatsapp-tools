@@ -6,13 +6,18 @@ import {
   MAX_TEXT_LENGTH,
   MAX_VALUE_LENGTH,
   MAX_VALUE_TEMPLATE_LENGTH,
+  ToolError,
   cut,
   cutDescription,
+  describedCall,
+  isRefusal,
+  isToolError,
   omittedBy,
-  wholeCallDescription,
+  undescribed,
   type CallDescription,
   type CallHeadline,
   type CallValue,
+  type DescribedCall,
   type ToolContext,
   type ToolSpec,
   type Translator,
@@ -21,7 +26,7 @@ import { ANY_RESOURCE } from "./permission"
 import { visible } from "./visible"
 import { ENGLISH_PROMPT_WORDS, charactersLeftOut, factsLeftOut, type PromptWords } from "./words"
 
-/** How long a description may take, in milliseconds, before the prompt goes without one. */
+/** How long a description may take, in milliseconds, before it is given up (see `timedDescribedCall`). */
 export const DESCRIBE_TIMEOUT_MS = 10_000
 
 /**
@@ -124,28 +129,33 @@ export function shownDescription(description: CallDescription, t: Translator): S
 }
 
 /**
- * The description of a call as the tool gave it, uncut (see
- * `wholeCallDescription`), before translation. It gives `undefined` where
- * there is none, and also when describing takes longer than `timeoutMs`, even
- * if the describer ignores its signal. It never throws but for the caller's
- * own cancellation (`ctx.signal`), so the approval is asked either way.
+ * `describedCall` within a time limit: describing that takes longer than
+ * `timeoutMs` is a failure (`upstream_error`), even if the describer ignores
+ * its signal. It throws the caller's own cancellation (`ctx.signal`), nothing
+ * else.
  */
-export async function timedCallDescription(
+export async function timedDescribedCall(
   spec: Pick<ToolSpec, "input" | "describe">,
   args: unknown,
   ctx: ToolContext,
   timeoutMs: number = DESCRIBE_TIMEOUT_MS,
-): Promise<CallDescription | undefined> {
+): Promise<DescribedCall> {
   const outer = ctx.signal
   if (outer?.aborted) throw outer.reason
 
   const controller = new AbortController()
   let timer: ReturnType<typeof setTimeout> | undefined
   let onAbort: (() => void) | undefined
+  const tooLong = (): DescribedCall => ({
+    failure: new ToolError(
+      "upstream_error",
+      `Describing this call for its approval took longer than ${timeoutMs / 1000} s, so it did not run.`,
+    ),
+  })
   try {
-    const timedOut = new Promise<undefined>((resolve) => {
+    const timedOut = new Promise<DescribedCall>((resolve) => {
       timer = setTimeout(() => {
-        resolve(undefined)
+        resolve(tooLong())
         controller.abort()
       }, timeoutMs)
     })
@@ -156,16 +166,18 @@ export async function timedCallDescription(
       }
       outer?.addEventListener("abort", onAbort, { once: true })
     })
-    const description = await Promise.race([
-      wholeCallDescription(spec, args, { ...ctx, signal: controller.signal }),
+    const described = await Promise.race([
+      describedCall(spec, args, { ...ctx, signal: controller.signal }),
       timedOut,
       cancelled,
     ])
     if (outer?.aborted) throw outer.reason
-    return description
+    return described
   } catch (error) {
-    if (outer?.aborted) throw error
-    return undefined
+    if (outer?.aborted) throw outer.reason
+    // Only the timer aborts the controller while the caller has not cancelled.
+    if (controller.signal.aborted) return tooLong()
+    return { failure: isToolError(error) ? error : undescribed({ cause: error }) }
   } finally {
     clearTimeout(timer)
     if (onAbort) outer?.removeEventListener("abort", onAbort)
@@ -173,11 +185,30 @@ export async function timedCallDescription(
 }
 
 /**
+ * The description of a call as the tool gave it, uncut (see
+ * `wholeCallDescription`), before translation. It gives `undefined` where
+ * there is none, and also when describing takes longer than `timeoutMs`, even
+ * if the describer ignores its signal. It throws the caller's own
+ * cancellation (`ctx.signal`) and the describer's refusal (see `isRefusal`),
+ * nothing else.
+ */
+export async function timedCallDescription(
+  spec: Pick<ToolSpec, "input" | "describe">,
+  args: unknown,
+  ctx: ToolContext,
+  timeoutMs: number = DESCRIBE_TIMEOUT_MS,
+): Promise<CallDescription | undefined> {
+  const { description, failure } = await timedDescribedCall(spec, args, ctx, timeoutMs)
+  if (isRefusal(failure)) throw failure
+  return description
+}
+
+/**
  * The description of a call for an approval prompt (see `timedCallDescription`),
  * as the prompt shows it: the tool's words translated through `t`, the
  * headline rendered, the characters made `visible`. It gives `undefined`
- * where there is none, and never throws but for the caller's own
- * cancellation, so the approval is asked either way.
+ * where there is none, for a describer's refusal too, and never throws but for
+ * the caller's own cancellation, so the approval is asked either way.
  */
 export async function permissionDescription(
   spec: Pick<ToolSpec, "input" | "describe">,
@@ -186,8 +217,13 @@ export async function permissionDescription(
   timeoutMs: number = DESCRIBE_TIMEOUT_MS,
   t: Translator = ENGLISH,
 ): Promise<ShownDescription | undefined> {
-  const description = await timedCallDescription(spec, args, ctx, timeoutMs)
-  return description && shownDescription(description, t)
+  try {
+    const description = await timedCallDescription(spec, args, ctx, timeoutMs)
+    return description && shownDescription(description, t)
+  } catch (error) {
+    if (isRefusal(error) && !ctx.signal?.aborted) return undefined
+    throw error
+  }
 }
 
 /** The line that opens a section of the prompt. */

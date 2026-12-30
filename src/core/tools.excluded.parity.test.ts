@@ -3,6 +3,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { gateRefusal } from "../entry/gate"
+import { approvalOf } from "../entry/pin"
 import { ToolError } from "./errors"
 import { createSendTest, type SendTest } from "./message/send.testing"
 import { invoke, type ToolContext, type ToolSpec } from "./tool"
@@ -71,10 +72,10 @@ describe("an excluded chat is refused as every harness refuses an unknown one", 
         const chat = extra.chat as string
         const expected = await gateOf(spec, args, chat)
 
-        // Where the entry points draw an approval prompt first (OpenCode, Hermes), the description fails first.
+        // Where the entry points draw an approval prompt first (OpenCode, Hermes), the describer refuses the call first.
         if (spec.describe) {
-          const describing = spec.describe.bind(spec)
-          expect(await failureOf(() => describing(spec.input.parse(args), callContext()))).toEqual(expected)
+          const { refused } = await approvalOf(spec, args, callContext())
+          expect({ code: refused?.code, message: refused?.message }).toEqual(expected)
         }
         // Where only the call runs (MCP clients).
         expect(await failureOf(() => invoke(spec, args, callContext()))).toEqual(expected)

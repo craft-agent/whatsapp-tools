@@ -1,4 +1,4 @@
-import { isAbortError } from "./errors"
+import { ToolError, isAbortError, isRefusal, isToolError } from "./errors"
 import type { CallDescription, CallFact, CallHeadline, CallText, CallValue, ToolContext, ToolSpec } from "./tool"
 
 /** How many facts an approval description keeps. */
@@ -184,34 +184,8 @@ export function cutDescription({ headline, facts, text, pins }: CallDescription)
   }
 }
 
-/**
- * What a call carries, which the pin takes: an optional headline, facts and
- * an optional text, all uncut and every fact kept. A tool without a
- * describer, arguments the input schema rejects, a describer that fails, an
- * answer of another shape (a bad fact, text or pins included) and an answer
- * with no headline, facts or text (pins alone show nothing) all give
- * `undefined`, leaving approval to proceed without a description. A bad
- * headline alone is dropped, so the title stands in its place. The pins, at
- * most `MAX_PINS` nonblank names with string values, are kept as given, and
- * none when empty. A cancellation is never turned into `undefined`; it is
- * rethrown.
- */
-export async function wholeCallDescription(
-  spec: Pick<ToolSpec, "input" | "describe">,
-  args: unknown,
-  ctx: ToolContext,
-): Promise<CallDescription | undefined> {
-  if (!spec.describe) return undefined
-  const parsed = spec.input.strict().safeParse(args)
-  if (!parsed.success) return undefined
-
-  let answer: unknown
-  try {
-    answer = await spec.describe(parsed.data, ctx)
-  } catch (error) {
-    if (isAbortError(error) || ctx.signal?.aborted) throw error
-    return undefined
-  }
+/** An answer of a describer as a description, uncut, or `undefined` when it has another shape or shows nothing. */
+function descriptionOf(answer: unknown): CallDescription | undefined {
   if (!isRecord(answer)) return undefined
   if (!("facts" in answer) || !Array.isArray(answer.facts)) return undefined
   const entries: unknown[] = Array.from(answer.facts)
@@ -231,15 +205,88 @@ export async function wholeCallDescription(
 }
 
 /**
+ * What describing a call came to. `failure` says why there is no description;
+ * neither is there for a tool without a describer and for arguments the input
+ * schema rejects (that failure is the caller's to name).
+ */
+export type DescribedCall =
+  { description: CallDescription; failure?: undefined } | { description?: undefined; failure?: ToolError }
+
+/** The failure of a call that could not be described for a reason that no `ToolError` names. */
+export function undescribed(options?: { cause: unknown }): ToolError {
+  return new ToolError("internal_error", "Could not describe this call for its approval, so it did not run.", options)
+}
+
+/**
+ * The description of a call, uncut (see `wholeCallDescription`), or why there
+ * is none: a `ToolError` the describer throws as it is, and `internal_error`
+ * for any other error and for an answer of another shape or with nothing to
+ * show. A cancellation is rethrown.
+ */
+export async function describedCall(
+  spec: Pick<ToolSpec, "input" | "describe">,
+  args: unknown,
+  ctx: ToolContext,
+): Promise<DescribedCall> {
+  if (!spec.describe) return {}
+  const parsed = spec.input.strict().safeParse(args)
+  if (!parsed.success) return {}
+
+  let answer: unknown
+  try {
+    answer = await spec.describe(parsed.data, ctx)
+  } catch (error) {
+    if (isAbortError(error) || ctx.signal?.aborted) throw error
+    return { failure: isToolError(error) ? error : undescribed({ cause: error }) }
+  }
+  const description = descriptionOf(answer)
+  if (description !== undefined) return { description }
+  return {
+    failure: new ToolError(
+      "internal_error",
+      "The description of this call has another shape than a prompt shows, or nothing to show, so it did not run.",
+    ),
+  }
+}
+
+/**
+ * What a call carries, which the pin takes: an optional headline, facts and
+ * an optional text, all uncut and every fact kept. A tool without a
+ * describer, arguments the input schema rejects, a describer that fails, an
+ * answer of another shape (a bad fact, text or pins included) and an answer
+ * with no headline, facts or text (pins alone show nothing) all give
+ * `undefined`, leaving approval to proceed without a description. A bad
+ * headline alone is dropped, so the title stands in its place. The pins, at
+ * most `MAX_PINS` nonblank names with string values, are kept as given, and
+ * none when empty. A cancellation and a describer's refusal (see `isRefusal`)
+ * are never turned into `undefined`; they are rethrown.
+ */
+export async function wholeCallDescription(
+  spec: Pick<ToolSpec, "input" | "describe">,
+  args: unknown,
+  ctx: ToolContext,
+): Promise<CallDescription | undefined> {
+  const { description, failure } = await describedCall(spec, args, ctx)
+  if (isRefusal(failure)) throw failure
+  return description
+}
+
+/**
  * What the prompt shows of a call: `wholeCallDescription` cut to the prompt's
  * code point budgets (see `cutDescription`). It gives `undefined` wherever
- * the whole description does.
+ * the whole description does, and for a describer's refusal too, unless the
+ * call is cancelled.
  */
 export async function callDescription(
   spec: Pick<ToolSpec, "input" | "describe">,
   args: unknown,
   ctx: ToolContext,
 ): Promise<CallDescription | undefined> {
-  const whole = await wholeCallDescription(spec, args, ctx)
-  return whole && cutDescription(whole)
+  try {
+    const whole = await wholeCallDescription(spec, args, ctx)
+    return whole && cutDescription(whole)
+  } catch (error) {
+    if (isRefusal(error) && !ctx.signal?.aborted) return undefined
+    throw error
+  }
 }

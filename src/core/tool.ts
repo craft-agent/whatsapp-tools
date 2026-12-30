@@ -128,9 +128,18 @@ export type ToolSpec<I extends z.ZodObject<any> = z.ZodObject<any>, O extends z.
   /**
    * What the call will do, for the person approving it: a headline template
    * (the intent, else the title, stands without one), facts such as the kind
-   * of target, and the text the call carries under the tool's own label.
+   * of target, and the text the call carries under the tool's own label. It may
+   * refuse the call by throwing a `ToolError` with a refusal code (see
+   * `isRefusal`), and an entry point that describes the call then asks
+   * nothing. Not every one does, so `execute` must refuse the call too.
    */
   describe?(args: z.output<I>, ctx: ToolContext): CallDescription | Promise<CallDescription>
+  /**
+   * A call whose description cannot be told is refused, before the person is
+   * asked and again before `execute`, instead of being asked about without one;
+   * for a tool whose arguments do not say what the call will do.
+   */
+  needsDescription?: true
   /** What a grant over this tool can limit beyond its targets, rate and expiry; a grant over a tool without it limits those three alone. */
   bounds?: ToolBounds
   /** This call's value for each bound, computed from what the call carries, never from the model's account of it. */
@@ -218,9 +227,10 @@ function checkBounds(spec: Pick<ToolSpec, "id" | "class" | "bounds" | "measure">
 /**
  * Returns the spec after checking what a type cannot: the ID's shape and
  * length, that a read tool is named `_read`, that the output schema is an
- * object (a tool returns its data as a plain object), and that declared
- * `bounds` and `measure` fit each other and the write class. The ID's prefix
- * is the package's to check.
+ * object (a tool returns its data as a plain object), that `needsDescription`
+ * is on a write tool with a `describe`, and that declared `bounds` and
+ * `measure` fit each other and the write class. The ID's prefix is the
+ * package's to check.
  */
 export function defineTool<I extends z.ZodObject<any>, O extends z.ZodObject<any>>(
   spec: ToolSpec<I, O>,
@@ -244,6 +254,12 @@ export function defineTool<I extends z.ZodObject<any>, O extends z.ZodObject<any
   }
   if (spec.intent !== undefined && /[{}]/.test(spec.intent)) {
     throw new Error(`Tool "${spec.id}" must give an intent without braces: it carries no values.`)
+  }
+  if (spec.needsDescription && spec.class === "read") {
+    throw new Error(`Tool "${spec.id}" is a read tool, which no one is asked about, so it must not need a description.`)
+  }
+  if (spec.needsDescription && spec.describe === undefined) {
+    throw new Error(`Tool "${spec.id}" needs its description, so it must give a describe.`)
   }
   checkBounds(spec)
   return spec
@@ -366,6 +382,23 @@ function describeResult(result: unknown): string {
 }
 
 /**
+ * The arguments of a call as the tool's input schema reads them, validated as
+ * strict; a bad or unknown one throws `invalid_argument`.
+ */
+export function parseArguments<I extends z.ZodObject<any>>(
+  spec: Pick<ToolSpec<I>, "id" | "input">,
+  rawArgs: unknown,
+): z.output<I> {
+  const args = spec.input.strict().safeParse(rawArgs)
+  if (!args.success) {
+    throw new ToolError("invalid_argument", `Invalid arguments for ${spec.id}: ${describeIssues(args.error)}`, {
+      cause: args.error,
+    })
+  }
+  return args.data as z.output<I>
+}
+
+/**
  * Runs a tool the way every entry point does: validates the raw arguments
  * as strict (`invalid_argument` on a bad or unknown one), runs the tool's
  * `gate` when it has one, checks the grant a write needs while no one can be
@@ -380,17 +413,12 @@ export async function invoke<I extends z.ZodObject<any>, O extends z.ZodObject<a
   rawArgs: unknown,
   ctx: ToolContext,
 ): Promise<z.output<O>> {
-  const args = spec.input.strict().safeParse(rawArgs)
-  if (!args.success) {
-    throw new ToolError("invalid_argument", `Invalid arguments for ${spec.id}: ${describeIssues(args.error)}`, {
-      cause: args.error,
-    })
-  }
-  await spec.gate?.(args.data as z.output<I>, ctx)
-  const use = await grantCheck(spec, args.data, ctx, "record")
+  const args = parseArguments(spec, rawArgs)
+  await spec.gate?.(args, ctx)
+  const use = await grantCheck(spec, args, ctx, "record")
   let outcome = "ok"
   try {
-    const result = await spec.execute(args.data as z.output<I>, ctx)
+    const result = await spec.execute(args, ctx)
     const output = spec.output.safeParse(result)
     if (!output.success) {
       throw new ToolError(

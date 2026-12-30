@@ -161,15 +161,16 @@ export const PIN_ID = "demo_thing_stamp"
 export const PIN_STALE = `stale: ${PIN_ID} did not run: what its approval showed changed before it could run. Call it again to be asked again.`
 
 /** What the pin fixture describes now: a test changes it where the harness asks for approval. */
-export type PinState = { value: string; failing?: boolean }
+export type PinState = { value: string; failing?: boolean; refusal?: ToolError }
 
-/** An add tool of `alpha` whose describer reads `state`: a fact from its `value`, and a describer that throws while `failing`. */
+/** An add tool of `alpha` whose describer reads `state`: a fact from its `value`, throwing `refusal` while set, else a plain error while `failing`. */
 export function pinSpecs(events: string[], state: PinState): ToolSpec[] {
   return [
     defineTool({
       ...fixture(PIN_ID, "alpha", "add", events),
       input: writeInput,
       describe: () => {
+        if (state.refusal) throw state.refusal
         if (state.failing) throw new Error("cannot tell")
         return { facts: [{ label: "Value", value: state.value }] }
       },

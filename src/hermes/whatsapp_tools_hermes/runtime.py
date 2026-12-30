@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from . import project
+from .environment import child_environment
 
 #: Whether processes have groups the plugin can signal as a whole.
 _POSIX = os.name == "posix"
@@ -89,6 +90,8 @@ class Runtime:
                 process = self._start(found, args)
             except OSError as again:
                 raise CliError(f"{project.CLI_NAME} could not be started: {again}") from again
+        except (ImportError, ValueError) as error:  # Hermes' secret scope lost a function or holds an unusable value
+            raise CliError(f"{project.CLI_NAME} could not be started: {error}") from error
         try:
             stdout, stderr = process.communicate(input=stdin, timeout=timeout)
         except subprocess.TimeoutExpired as error:
@@ -109,7 +112,7 @@ class Runtime:
             text=True,
             encoding="utf-8",
             errors="replace",
-            env=dict(os.environ),
+            env=child_environment(),
             start_new_session=_POSIX,
         )
 

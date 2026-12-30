@@ -13,7 +13,7 @@ from typing import Any
 from .context import PluginContext
 from .listing import READ_CLASS, ToolInfo
 from . import card, project
-from .runtime import Runtime, agent_cwd
+from .runtime import CliError, Runtime, agent_cwd
 
 #: How long ``target`` may take, in seconds. Hermes stops a ``pre_tool_call`` hook after 30 s and blocks the call.
 TARGET_TIMEOUT_SECONDS = 20
@@ -40,6 +40,18 @@ Guard = Callable[[], str | None]
 #: The refusal when a guard itself raises: a call that cannot be checked is not let through.
 GUARD_FAILED_TEXT = "forbidden: the required plugins could not be checked"
 
+#: The ``failure`` of a ``target`` run that left no error of its own to show.
+TARGET_FAILED_TEXT = "internal_error: the call could not be described for its approval"
+
+#: Why a call of a tool that needs its description is blocked when nothing says why it could not be described.
+NOT_DESCRIBED_TEXT = "internal_error: {tool_id} did not run: its call could not be described for its approval."
+
+#: Why such a call is blocked when there is no call to keep its pin for.
+NOT_PINNED_TEXT = "internal_error: {tool_id} did not run: Hermes named no call to keep its approval for."
+
+#: Why such a call is blocked when its card cannot be drawn.
+NOT_DRAWN_TEXT = "internal_error: {tool_id} did not run: its approval card could not be drawn."
+
 
 @dataclass(frozen=True)
 class Target:
@@ -49,6 +61,8 @@ class Target:
     A ``pin`` of ``None`` is none given (or a malformed one); it comes only with a description.
     A ``refused`` text is the error the model sees when no approval may let the call run; ``None`` is not refused.
     A ``person_only`` call needs a fresh answer, never a remembered approval.
+    A ``failure`` is why ``target`` could not answer, as ``<code>: <message>`` text with any details on their own line;
+    ``None`` when it answered.
     """
 
     resources: list[str]
@@ -59,6 +73,7 @@ class Target:
     pin: str | None = None
     refused: str | None = None
     person_only: bool = False
+    failure: str | None = None
 
 
 def error_text(error: Any) -> str | None:
@@ -128,7 +143,8 @@ def pin_key(hook_kwargs: dict[str, Any]) -> PinKey | None:
 
     Hermes hands both hooks of one call the same ids. A blank or missing ``task_id`` or ``session_id`` reads as
     ``""``, so a run that carries neither still pins its calls by ``tool_call_id``; two such calls that share a key
-    at once can only fail one as ``stale`` or run the other unpinned.
+    at once can only fail one as ``stale`` or run the other unpinned, which for a tool that needs its description
+    fails as ``stale`` too.
     """
     call_id = _non_blank(hook_kwargs.get("tool_call_id"))
     if call_id is None:
@@ -183,7 +199,8 @@ def resolve_target(
     """What ``target`` prints: ``["*"]`` for resources that cannot be told, no description for one absent or bad.
 
     ``language`` is the plugin's ``language`` setting and ``harness_language`` reads Hermes' display language
-    per call; neither may fail the run, and ``target`` picks among them.
+    per call; neither may fail the run, and ``target`` picks among them. It never raises: a run that gives no
+    answer is any resource, with its ``failure``.
     """
     try:
         result = runtime.run(
@@ -198,9 +215,12 @@ def resolve_target(
             stdin=json.dumps(run_arguments(args)),
             timeout=TARGET_TIMEOUT_SECONDS,
         )
-        document = json.loads(result.stdout) if result.code == 0 else None
+        document = json.loads(result.stdout)
         if not isinstance(document, dict):
-            return Target([ANY_RESOURCE], None)
+            return Target([ANY_RESOURCE], None, failure=TARGET_FAILED_TEXT)
+        if result.code != 0:
+            failure = error_text(document.get("error")) or TARGET_FAILED_TEXT
+            return Target([ANY_RESOURCE], None, failure=failure)
         refused = document.get("refused")
         if isinstance(refused, dict) and _non_blank(refused.get("code")) and _non_blank(refused.get("message")):
             return Target([ANY_RESOURCE], None, refused=error_text(refused))
@@ -214,8 +234,10 @@ def resolve_target(
         if isinstance(resources, list) and resources and all(isinstance(item, str) and item for item in resources):
             return Target(resources, description, title, words, intent, pin, person_only=person_only)
         return Target([ANY_RESOURCE], description, title, words, intent, pin, person_only=person_only)
-    except Exception:  # an approval is asked for either way; only its resources are lost
-        return Target([ANY_RESOURCE], None)
+    except CliError as error:
+        return Target([ANY_RESOURCE], None, failure=f"upstream_error: {error}")
+    except Exception:  # the hook still decides on the call; only what ``target`` would have said of it is lost
+        return Target([ANY_RESOURCE], None, failure=TARGET_FAILED_TEXT)
 
 
 def rule_key(tool_id: str, resources: list[str]) -> str:
@@ -223,24 +245,43 @@ def rule_key(tool_id: str, resources: list[str]) -> str:
     return f"{project.PLUGIN_NAME}:{tool_id}:{json.dumps(resources, separators=(',', ':'))}"
 
 
-def _message(tool: ToolInfo, target: Target, surface: Callable[[], str | None]) -> str:
+def _message(tool: ToolInfo, target: Target, surface: Callable[[], str | None]) -> str | None:
     """The card's message: the stand-in line, its targets and its description, fitted to the session's surface.
 
     The stand-in line, which shows where no headline stands, is the first of
     the intent ``target`` translated, its translated title, the tool's listed
     intent and its registered title. A hook that raises asks nothing, so a
     card that cannot be built falls back to the one without a description,
-    with the same line and words, and that one to the line alone.
+    with the same line and words, and that one to the line alone. A tool that
+    needs its description has no fallback: ``None`` when its card cannot be
+    built.
     """
     stand_in = target.intent or target.title or tool.intent or tool.title
     try:
         return card.build_message(stand_in, target.resources, target.description, surface(), target.words)
     except Exception:
-        pass
+        if tool.needs_description:
+            return None
     try:
         return card.build_message(stand_in, target.resources, None, None, target.words)
     except Exception:
         return stand_in
+
+
+def _undescribed(tool: ToolInfo, target: Target, keeps_pin: bool) -> str | None:
+    """Why a call of a tool that needs its description cannot be asked about, or ``None`` when it can."""
+    if target.description is None or target.pin is None:
+        return target.failure or NOT_DESCRIBED_TEXT.format(tool_id=tool.id)
+    if not keeps_pin:
+        return NOT_PINNED_TEXT.format(tool_id=tool.id)
+    return None
+
+
+def _block(pins: PinStash | None, call: PinKey | None, message: str) -> dict[str, str]:
+    """Block the call with ``message``, dropping any pin kept for it."""
+    if pins is not None and call is not None:
+        pins.take(call)
+    return {"action": "block", "message": message}
 
 
 def make_hook(
@@ -257,12 +298,16 @@ def make_hook(
 
     A call ``target`` refuses is blocked without asking: the model gets the refusal as the tool's error.
     A ``guard`` refusal blocks before ``target`` runs or approval is asked.
+    A call of a tool that needs its description is also blocked without asking
+    when it cannot be described and pinned, its pin cannot be kept or its card
+    cannot be drawn.
 
     Whether a person is there to ask, and what happens when none is, is
     Hermes' own gate to decide. ``language`` is the plugin's ``language``
     setting; ``harness_language`` is read on every call. When ``pins`` is
     given, the pin ``target`` answered is kept in it under the call's
-    ``pin_key`` for the pin hook; the decision is the same either way.
+    ``pin_key`` for the pin hook; the decision is the same either way, except
+    for a tool that needs its description, which is blocked without ``pins``.
     """
     by_id = {tool.id: tool for tool in tools}
 
@@ -277,14 +322,17 @@ def make_hook(
             except Exception:
                 refused = GUARD_FAILED_TEXT
             if refused is not None:
-                if pins is not None and call is not None:
-                    pins.take(call)
-                return {"action": "block", "message": refused or GUARD_FAILED_TEXT}
+                return _block(pins, call, refused or GUARD_FAILED_TEXT)
         target = resolve_target(runtime, tool.id, args, language, harness_language, option_flags)
         if target.refused:
-            if pins is not None and call is not None:
-                pins.take(call)
-            return {"action": "block", "message": target.refused}
+            return _block(pins, call, target.refused)
+        if tool.needs_description:
+            reason = _undescribed(tool, target, keeps_pin=pins is not None and call is not None)
+            if reason is not None:
+                return _block(pins, call, reason)
+        message = _message(tool, target, surface)
+        if message is None:
+            return _block(pins, call, NOT_DRAWN_TEXT.format(tool_id=tool.id))
         if pins is not None and call is not None:
             # An entry left by a call that never reached the pin hook must not stand for this one.
             if target.pin:
@@ -297,7 +345,7 @@ def make_hook(
             # Hermes falls back to the bare tool name for a missing rule_key, which an "always" would turn into a
             # grant for every resource; a key no later call repeats leaves nothing reusable.
             key = f"{key}:once-{uuid.uuid4().hex}"
-        return {"action": "approve", "message": _message(tool, target, surface), "rule_key": key}
+        return {"action": "approve", "message": message, "rule_key": key}
 
     return hook
 
